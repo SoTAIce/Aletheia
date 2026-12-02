@@ -1787,9 +1787,9 @@
       "id": "data-analysis-001",
       "name": "Data analysis charts and tables",
       "description": "docs/data_analysis_plan.md, D-112. Host-local run_analysis tool runs model code in a new image aletheia-sandbox:py313-data (numpy, pandas, matplotlib, CJK font) with the workspace read-only, 60 s, 1 GB; a fixed in-container wrapper returns /tmp/out files as one nonce-prefixed JSON line; the host re-validates and stores them as archive kind output; the web shows images (data: URLs) and CSV previews with downloads; the CLI copies them only with --save-outputs.",
-      "status": "in_progress",
+      "status": "done",
       "dependencies": [],
-      "evidence": "Code implemented by Gemini (Antigravity CLI, gemini-4-neon-medium), checked by Claude without changes. init.ps1 2598 passed, 31 skipped; goldens unchanged. Built-in browser check with an archived turn carrying outputs (no Docker, no model): PNG and SVG shown, SVG script not run, CSV table; download endpoint headers and session isolation checked with curl. The image is not built and the real-container tests have not run (needs the user's Docker and consent to download). Not committed."
+      "evidence": "Code implemented by Gemini (Antigravity CLI, gemini-4-neon-medium), checked by Claude without changes. init.ps1 2598 passed, 31 skipped; goldens unchanged. Built-in browser check with an archived turn carrying outputs: PNG and SVG shown, SVG script not run, CSV table; download endpoint checked with curl. 2026-12-02: image built with the user's consent (684 MB); Claude fixed Chinese text rendering as boxes (default font via /etc/matplotlibrc) and a stale real-container test (D-080 hooks); with ALETHEIA_DOCKER_TESTS=1, 34 passed, 1 skipped. Real model use not verified."
     },
     {
       "id": "document-formats-001",
