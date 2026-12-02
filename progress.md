@@ -54,6 +54,12 @@
 
 ## Session Record
 
+### 2026-12-01 — 浏览器测试收尾（D-109～D-111、D-108）
+
+- Antigravity 桌面端按 `docs/web_browser_test_plan.md`（未提交）在独立工作树 `bf1e1e0` 上测：通过 33、不通过 0、没测 1（E3 要调用模型）。
+- F1：400px 下顶栏按钮文字竖排。Claude 改 `app.css`（按钮不折行，窄屏按钮区横向滑动，520px 以下隐藏字样），补静态检查；E2：通知的允许、拒绝、关掉询问框三条路用假 `Notification` 复核过，不需要真机再验。
+- 结论记进四份方案的实施记录；主分支 `f7e68b0`；`init.ps1` 2599 passed、31 skipped。测试环境（8770 后端、`D:	riesletheia-webtest`、临时工作树）已清理。
+
 ### 2026-12-01 — data-analysis-001：数据分析出图出表（D-112）
 
 - 三阶段收尾计划 3.5 排序第 10 项。方案 `docs/data_analysis_plan.md` 第 9 节八条按推荐定。
