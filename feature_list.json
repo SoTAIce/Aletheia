@@ -1784,6 +1784,14 @@
       "evidence": "Implemented by Gemini (Antigravity CLI, gemini-4-neon-medium), checked and fixed in three places by Claude. init.ps1 2226 passed, 27 skipped; goldens unchanged. Not committed. No live model run."
     },
     {
+      "id": "document-formats-001",
+      "name": "PDF, Word and HTML documents",
+      "description": "docs/document_formats_plan.md, D-111. Shared extraction layer app/services/document_text.py: PDF via pypdf==6.18.0 (per page, citations carry the page), .docx and .html via the standard library (headings to Markdown). Knowledge base default extensions and web attachments (base64 endpoint, stored as extracted text) cover them; bounded at 20 MB, 1000 pages, 50 MB unzipped, 2M chars; no OCR, scanned PDFs reported as such.",
+      "status": "done",
+      "dependencies": [],
+      "evidence": "Implemented by Gemini (Antigravity CLI, gemini-4-neon-medium); Claude changed one thing in review (failures show the extractor's fixed reason, e.g. scanned PDF). init.ps1 2579 passed, 28 skipped; goldens unchanged; no binary files added. Built-in browser check with Milvus down, no confirmed write: PDF and Word attachments, scanned PDF refused, preview with page notes. Real indexing and retrieval not verified. Not committed."
+    },
+    {
       "id": "knowledge-web-001",
       "name": "Web knowledge base management",
       "description": "docs/knowledge_web_plan.md, D-110. Knowledge panel in the web UI: status, sources with chunk counts, delete one source, preview then confirm a build that executes exactly the previewed files and stale sources (single-use, 10 minutes), progress and cancel between files. Builds and deletes only on loopback; BM25 index dropped after writes; CLI shares app/services/knowledge_builder.py with unchanged output.",
