@@ -1298,3 +1298,17 @@
 - 被否方案：向量检索、持久倒排索引；把旧对话自动放进每次任务的上下文；工具跨人设搜索。
 - 来源：用户 2026-11-26“写跨会话搜索历史方案”，第 8 节七条“按推荐定”。由 Gemini（Antigravity 命令行，`gemini-4-neon-medium`）实施，Claude 核对没有改动，并用内置浏览器检查了搜索框。顶栏原有的边打字边筛选会话的框被并入新搜索框（方案漏写），用户定“加回来”后由 Claude 恢复：边打字筛选已载入的列表，回车搜全部历史（见方案第 9 节）。
 - 记录：[方案](session_search_plan.md)；代码在 `app/services/rag_agent_service.py`、`app/tools/conversation_search_tool.py`、`app/api/`；测试在 `tests/test_session_search.py`。
+
+## D-110 2026-12-01 网页端知识库管理：先预演再确认，只在本机地址建库和删除
+
+- 起因：建库只能在命令行跑，网页看不到知识库里有什么。三阶段收尾计划第三阶段排序第 8 项（想法清单 2.1）；前置的检索链测试已在 D-098 补上。详见 [方案](knowledge_web_plan.md)。
+- 决策：
+  - 建库逻辑抽成 `app/services/knowledge_builder.py`；命令行 `python -m app.knowledge` 改为从这里导入共用部分，输出和退出码不变。
+  - 网页“知识库”面板：状态（Milvus、嵌入密钥只回是否配置）、来源和块数（`VectorStoreManager.source_counts`，只读）、删单个来源、预演、确认建库、进度和取消。
+  - 确认只执行预演单上的文件和要清理的来源；预演单 10 分钟有效、只能用一次；一个进程同时只跑一个建库；取消在文件之间生效，取消或提前停止时跳过清理。
+  - 预演、建库、取消、删来源只在监听回环地址时开放（和选目录弹窗同一条件），看状态和来源有令牌就行；`--no-knowledge` 时接口回“没有启用”。目录要过工作目录策略。
+  - 写入或删除后置空进程内的 BM25 索引（`invalidate_keyword_index`），下次检索重建。
+  - 网页建库结束后不关闭 Milvus 连接：它和任务检索共用一个单例。
+- 被否方案：局域网地址也能建库；定时或监视目录自动重建；删除或重建整个集合；按价格估算费用（不知道实时单价，只显示块数和字数）。
+- 来源：用户 2026-12-01“写网页端知识库管理方案”，第 8 节七条“按推荐定”。由 Gemini（Antigravity 命令行，`gemini-4-neon-medium`）实施，Claude 核对改了三处（见方案第 9 节），并用内置浏览器在 Milvus 没开时检查了面板和预演。
+- 记录：[方案](knowledge_web_plan.md)；代码在 `app/services/knowledge_builder.py`、`app/api/app.py`、`app/api/static/`；测试在 `tests/test_knowledge_web.py`。

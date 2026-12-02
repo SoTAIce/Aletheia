@@ -8,15 +8,15 @@ from contextlib import contextmanager
 from loguru import logger
 from pathlib import Path
 
-MAX_FAILURES_BEFORE_ANY_SUCCESS = 3
-STAGE_LABELS = {
-    'read': '读取或切块失败',
-    'connect': '连接 Milvus 失败',
-    'collection': 'Milvus 集合不可用',
-    'embed_config': '没有配置嵌入密钥',
-    'embed': '调用嵌入接口失败',
-    'write': '写入 Milvus 失败',
-}
+from app.services.knowledge_builder import (
+    MAX_FAILURES_BEFORE_ANY_SUCCESS,
+    STAGE_LABELS,
+    _exception_type,
+    _failure,
+    _stop_hint,
+    source_prefix,
+    stale_sources,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -35,33 +35,6 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _exception_type(exc: BaseException) -> str:
-    seen = set()
-    while exc.__cause__ is not None and id(exc) not in seen:
-        seen.add(id(exc))
-        exc = exc.__cause__
-    return type(exc).__name__
-
-
-def _failure(exc: BaseException) -> str:
-    label = STAGE_LABELS.get(getattr(exc, 'stage', None))
-    return f'{label}，{_exception_type(exc)}' if label else _exception_type(exc)
-
-
-def _stop_hint(stages: list[str | None]) -> str:
-    kinds = set(stages)
-    if kinds == {'connect'}:
-        return '请先启动 Milvus，例如 docker compose -f deploy/milvus/compose.yaml start。'
-    if kinds == {'collection'}:
-        return ('Milvus 在运行，但知识库集合不能用（常见原因是向量维度和 EMBEDDING_DIMENSIONS 不一致）；'
-                '请核对配置，确需重建时见 MILVUS_ALLOW_DROP_ON_DIMENSION_MISMATCH 的说明。')
-    if kinds == {'embed_config'}:
-        return '请在 .env 里配置 DASHSCOPE_API_KEY。'
-    if kinds == {'embed'}:
-        return '嵌入接口调用失败，请检查密钥、网络和额度。'
-    return '请先检查 Milvus 是否在运行、DASHSCOPE_API_KEY 是否已配置。'
-
-
 def _prune(service, root: Path, files: list[Path], confirm: bool, out) -> tuple[int, int, int]:
     """返回已清理来源数、块数、失败数；预演只列来源。"""
     out('清理检查：只读连接 Milvus 列出来源，不调用嵌入接口。')
@@ -74,10 +47,8 @@ def _prune(service, root: Path, files: list[Path], confirm: bool, out) -> tuple[
                   else 'Milvus 集合不可用' if isinstance(exc, MilvusCollectionError) else '列出来源失败')
         out(f'清理检查失败：{reason}（{_exception_type(exc)}）')
         return 0, 0, 1
-    current = {path.resolve().as_posix() for path in files}
-    # 磁盘根（C:/、/）的 as_posix 已以斜杠结尾，不能再补一个，否则前缀成了 C:// 匹配不到来源。
-    prefix = root.as_posix().rstrip('/') + '/'
-    stale = sorted(source for source in sources if source.startswith(prefix) and source not in current)
+    prefix = source_prefix(root)
+    stale = stale_sources(root, files, sources)
     if not confirm:
         for source in stale:
             out(f'  将清理：{source[len(prefix):]}')

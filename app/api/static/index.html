@@ -49,6 +49,7 @@
         <button id="toggle-persona" class="link-btn" type="button" hidden>人设</button>
         <button id="toggle-commands" class="link-btn" type="button" hidden>命令</button>
         <button id="toggle-memory" class="link-btn" type="button" hidden>记忆</button>
+        <button id="toggle-knowledge" class="link-btn" type="button" hidden>知识库</button>
       </nav>
       <button id="new-session" class="pill" type="button">新建会话 <svg><use href="#i-arrow"/></svg></button>
     </header>
@@ -217,6 +218,71 @@
       </form>
       <ul id="memory-list" class="memory-list"></ul>
       <p id="memory-empty" class="muted" hidden>还没有长期记忆。</p>
+    </aside>
+
+    <aside id="knowledge" class="drawer" hidden>
+      <div class="drawer-head">
+        <h2 class="display-sm">知识库</h2>
+        <button id="close-knowledge" class="icon-btn" type="button" aria-label="关闭"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <section class="knowledge-section">
+        <h3 class="knowledge-heading">状态</h3>
+        <div id="knowledge-status" class="knowledge-status muted">正在检查…</div>
+        <div id="knowledge-hints" class="knowledge-hints" hidden></div>
+      </section>
+      <section class="knowledge-section">
+        <div class="knowledge-head-row">
+          <h3 class="knowledge-heading">来源 <span id="knowledge-sources-count" class="muted"></span></h3>
+          <button id="knowledge-refresh" class="mini-btn" type="button">刷新</button>
+        </div>
+        <input id="knowledge-filter" class="text-input" type="search" placeholder="按路径筛选来源" autocomplete="off">
+        <p id="knowledge-sources-error" class="form-error" role="alert" hidden></p>
+        <ul id="knowledge-sources-list" class="memory-list knowledge-list"></ul>
+        <p id="knowledge-sources-empty" class="muted" hidden>知识库里还没有来源。</p>
+      </section>
+      <section class="knowledge-section">
+        <h3 class="knowledge-heading">建库</h3>
+        <p id="knowledge-readonly-note" class="muted" hidden>建库和删除只能在本机（127.0.0.1）打开的页面上做。</p>
+        <div id="knowledge-build-wrap">
+          <form id="knowledge-form" class="memory-form">
+            <label class="field">目录
+              <div class="dir-row">
+                <input id="knowledge-dir" class="text-input" type="text" autocomplete="off" spellcheck="false" placeholder="例如 D:\docs">
+                <button type="button" id="knowledge-pick" class="ghost-btn" hidden>选择目录</button>
+              </div>
+            </label>
+            <label class="field">排除路径（每行一个，相对路径）
+              <textarea id="knowledge-exclude" class="text-input" rows="2" placeholder="例如 draft&#10;old/notes.md"></textarea>
+            </label>
+            <label class="check-row"><input id="knowledge-prune" type="checkbox"> 清理过时来源</label>
+            <p id="knowledge-error" class="form-error" role="alert" hidden></p>
+            <button type="submit" id="knowledge-preview-btn" class="pill pill-sm">预演</button>
+          </form>
+          <div id="knowledge-preview" class="knowledge-preview" hidden>
+            <p id="knowledge-preview-summary" class="knowledge-summary"></p>
+            <p class="knowledge-warn">确认后会调用嵌入接口，按块计费。</p>
+            <p id="knowledge-preview-note" class="muted" hidden></p>
+            <details id="knowledge-preview-details" class="knowledge-details">
+              <summary>文件清单</summary>
+              <ul id="knowledge-preview-files" class="knowledge-file-list"></ul>
+            </details>
+            <details id="knowledge-preview-prune-details" class="knowledge-details" hidden>
+              <summary>将清理的来源</summary>
+              <ul id="knowledge-preview-prune" class="knowledge-file-list"></ul>
+            </details>
+            <button type="button" id="knowledge-confirm-btn" class="pill pill-sm">确认写入</button>
+          </div>
+          <div id="knowledge-progress" class="knowledge-progress" hidden>
+            <p id="knowledge-progress-text" class="knowledge-summary"></p>
+            <div class="knowledge-bar"><div id="knowledge-bar-fill" class="knowledge-bar-fill"></div></div>
+            <div class="dialog-actions">
+              <button type="button" id="knowledge-cancel-btn" class="ghost-btn" hidden>取消</button>
+            </div>
+            <p id="knowledge-progress-hint" class="knowledge-hint" hidden></p>
+            <ul id="knowledge-progress-failures" class="knowledge-file-list" hidden></ul>
+          </div>
+        </div>
+      </section>
     </aside>
   </div>
 

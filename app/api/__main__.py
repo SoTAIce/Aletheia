@@ -171,6 +171,8 @@ async def serve(args) -> int:
             user_mcp_servers=user_mcp_servers,
             instructions_trust=instructions_trust,
         ))
+        from app.services.knowledge_builder import KnowledgeBuilder
+        knowledge = None if args.no_knowledge else KnowledgeBuilder(policy=policy)
         app = create_app(service, user_id=config.web_user_id, access_token=config.web_access_token,
                          memory=memory, write_enabled=bool(write_root) or choice,
                          write_default=bool(write_root),
@@ -185,7 +187,9 @@ async def serve(args) -> int:
                          folder_picker=FolderPicker() if choice and is_loopback(host) else None,
                          mcp_servers=mcp_health_info,
                          history_compression=history_compression,
-                         schedules=enabled_schedules)
+                         schedules=enabled_schedules,
+                         knowledge=knowledge,
+                         knowledge_writes=is_loopback(host))
         server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_config=None,
                                                access_log=False, server_header=False))
         print(f'Aletheia 网页后端：http://{host}:{port}（写文件：{"开启" if write_root else "关闭"}，'

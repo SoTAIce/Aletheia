@@ -114,7 +114,10 @@ const state = {token: '', session: null, sessions: [], turns: [], waiting: null,
                place: null, attachments: [], // place: chosen working directory; attachments: uploaded files
                instructionsOn: false, instructions: null,            // D-096: project instructions
                personasOn: false, persona: null, personaList: [],   // docs/persona_plan.md
-               commands: [], menuIndex: 0};                          // docs/personal_commands_plan.md
+               commands: [], menuIndex: 0,                           // docs/personal_commands_plan.md
+               knowledgeOn: false, knowledgeWrites: false,          // D-110: knowledge management
+               knowledgeSources: [], knowledgeTruncated: false, knowledgeTotal: 0,
+               knowledgePreview: null, knowledgePoll: null};
 
 // ---- small helpers --------------------------------------------------------------------
 
@@ -524,6 +527,8 @@ async function refreshHealth() {
     $('status-schedules').textContent = `${schedules.length} 个`;
   }
   $('toggle-memory').hidden = !health.longterm_memory;
+  state.knowledgeOn = Boolean(health.knowledge);
+  $('toggle-knowledge').hidden = !state.knowledgeOn;
   state.personasOn = Boolean(health.personas);
   state.instructionsOn = Boolean(health.project_instructions);
   $('toggle-persona').hidden = !state.personasOn;
@@ -1960,6 +1965,9 @@ function closePanels() {
   $('sessions').classList.remove('open');
   $('memory').hidden = true;
   $('toggle-memory').classList.remove('on');
+  $('knowledge').hidden = true;
+  $('toggle-knowledge').classList.remove('on');
+  stopKnowledgePoll();
   $('persona').hidden = true;
   $('toggle-persona').classList.remove('on');
   $('commands').hidden = true;
@@ -2231,6 +2239,306 @@ $('memory-form').addEventListener('submit', async (event) => {
     $('memory-input').value = '';
     await loadMemories();
   } catch (e) { toast(e.message); }
+});
+
+// ---- knowledge base management (D-110) ------------------------------------------------
+
+const KNOWLEDGE_PHASES = {
+  running: '建库进行中',
+  completed: '建库已完成',
+  cancelled: '建库已取消',
+  stopped: '建库已提前停止',
+  failed: '建库失败',
+};
+
+function stopKnowledgePoll() {
+  if (state.knowledgePoll) {
+    clearInterval(state.knowledgePoll);
+    state.knowledgePoll = null;
+  }
+}
+
+function knowledgeError(message) {
+  $('knowledge-error').textContent = message || '';
+  $('knowledge-error').hidden = !message;
+}
+
+async function openKnowledgePanel() {
+  const opening = $('knowledge').hidden;
+  closePanels();
+  if (!opening) return;
+  $('knowledge').hidden = false;
+  $('toggle-knowledge').classList.add('on');
+  if (narrow()) $('scrim').hidden = false;
+  $('knowledge-pick').hidden = !(state.caps && state.caps.folder_picker);
+  await Promise.allSettled([loadKnowledgeStatus(), loadKnowledgeSources(), loadKnowledgeBuild()]);
+}
+
+async function loadKnowledgeStatus() {
+  const box = $('knowledge-status');
+  const hints = $('knowledge-hints');
+  hints.replaceChildren();
+  hints.hidden = true;
+  try {
+    const info = await api('/api/knowledge/status');
+    state.knowledgeWrites = Boolean(info.writes);
+    box.replaceChildren();
+    box.append(
+      el('div', '', `Milvus：${info.milvus ? '已连接' : '未连接'} · 嵌入密钥：${info.embedding_key ? '已配置' : '未配置'}`),
+      el('div', '', `检索方式：${info.retrieval_mode || '—'} · 支持：${(info.extensions || []).join(' ')}`),
+    );
+    if (!info.milvus) {
+      hints.append(el('p', 'knowledge-hint', '知识库服务（Milvus）没开：docker compose -f deploy/milvus/compose.yaml start'));
+    }
+    if (!info.embedding_key) {
+      hints.append(el('p', 'knowledge-hint', '请在 .env 里配置 DASHSCOPE_API_KEY'));
+    }
+    hints.hidden = hints.childNodes.length === 0;
+    $('knowledge-readonly-note').hidden = state.knowledgeWrites;
+    $('knowledge-build-wrap').hidden = !state.knowledgeWrites;
+    $('knowledge-pick').hidden = !(state.knowledgeWrites && state.caps && state.caps.folder_picker);
+    renderKnowledgeSources();
+  } catch (e) {
+    if (e.status === 401) return;
+    box.textContent = e.message;
+  }
+}
+
+async function loadKnowledgeSources() {
+  const err = $('knowledge-sources-error');
+  err.hidden = true;
+  try {
+    const data = await api('/api/knowledge/sources');
+    state.knowledgeSources = Array.isArray(data.sources) ? data.sources : [];
+    state.knowledgeTotal = data.total || state.knowledgeSources.length;
+    state.knowledgeTruncated = Boolean(data.truncated);
+    renderKnowledgeSources();
+  } catch (e) {
+    if (e.status === 401) return;
+    state.knowledgeSources = [];
+    state.knowledgeTotal = 0;
+    state.knowledgeTruncated = false;
+    err.textContent = e.message;
+    err.hidden = false;    // before rendering, so the list does not also claim to be empty
+    renderKnowledgeSources();
+  }
+}
+
+function renderKnowledgeSources() {
+  const term = $('knowledge-filter').value.trim().toLowerCase();
+  const list = $('knowledge-sources-list');
+  list.replaceChildren();
+  const shown = state.knowledgeSources.filter((item) => !term || item.source.toLowerCase().includes(term));
+  for (const item of shown) {
+    const li = el('li', 'memory-item');
+    li.append(el('p', 'source-path', item.source));
+    const meta = el('div', 'meta');
+    meta.append(el('span', '', `${item.chunks} 块`));
+    if (state.knowledgeWrites) {
+      const del = el('button', 'mini-btn', '删除');
+      del.type = 'button';
+      del.addEventListener('click', () => deleteKnowledgeSource(item));
+      meta.append(del);
+    }
+    li.append(meta);
+    list.append(li);
+  }
+  const count = state.knowledgeTotal;
+  $('knowledge-sources-count').textContent = count
+    ? `共 ${count} 个${state.knowledgeTruncated ? '（仅显示前 2000 个）' : ''}` : '';
+  $('knowledge-sources-empty').hidden = shown.length > 0 || !$('knowledge-sources-error').hidden;
+  $('knowledge-sources-empty').textContent = term ? '没有匹配的来源。' : '知识库里还没有来源。';
+}
+
+async function deleteKnowledgeSource(item) {
+  if (!window.confirm(`删除这个来源的 ${item.chunks} 块，不能撤销。`)) return;
+  try {
+    await api('/api/knowledge/sources', {method: 'DELETE', body: {source: item.source}});
+    await loadKnowledgeSources();
+  } catch (e) {
+    if (e.status !== 401) toast(e.message);
+  }
+}
+
+function renderKnowledgePreview(preview) {
+  state.knowledgePreview = preview;
+  const box = $('knowledge-preview');
+  if (!preview) { box.hidden = true; return; }
+  const added = preview.files.filter((f) => f.action === 'add').length;
+  const replaced = preview.files.filter((f) => f.action === 'replace').length;
+  let summary = `${preview.file_count} 个文件、${preview.total_chunks} 块、约 ${preview.total_chars.toLocaleString('zh-CN')} 字`;
+  if (preview.sources_known) {
+    summary += `、新增 ${added} 个、替换 ${replaced} 个、清理 ${preview.prune_count} 个来源`;
+  }
+  if (preview.failed) summary += `、${preview.failed} 个无法切块`;
+  $('knowledge-preview-summary').textContent = summary;
+
+  const note = $('knowledge-preview-note');
+  if (!preview.sources_known) {
+    note.textContent = `未能读取现有来源（${preview.prune_error || 'Milvus 不可用'}），无法区分新增与替换，也不能清理。`;
+    note.hidden = false;
+  } else if (preview.file_count > preview.files.length) {
+    note.textContent = `清单仅显示前 ${preview.files.length} 个文件，确认后会处理全部 ${preview.file_count} 个。`;
+    note.hidden = false;
+  } else {
+    note.hidden = true;
+  }
+
+  const fileList = $('knowledge-preview-files');
+  fileList.replaceChildren();
+  for (const f of preview.files) {
+    const label = f.error ? `失败：${f.error}`
+      : `${f.chunks} 块${f.action === 'add' ? '（新增）' : f.action === 'replace' ? '（替换）' : ''}`;
+    fileList.append(el('li', '', `${f.path} — ${label}`));
+  }
+  $('knowledge-preview-details').open = false;
+
+  const pruneDetails = $('knowledge-preview-prune-details');
+  const pruneList = $('knowledge-preview-prune');
+  pruneList.replaceChildren();
+  if (preview.prune && preview.prune.length) {
+    for (const p of preview.prune) pruneList.append(el('li', '', `${p.source} — ${p.chunks} 块`));
+    pruneDetails.hidden = false;
+  } else {
+    pruneDetails.hidden = true;
+  }
+  box.hidden = false;
+}
+
+function renderKnowledgeBuild(build) {
+  const box = $('knowledge-progress');
+  if (!build) { box.hidden = true; return; }
+  const running = build.phase === 'running';
+  const total = build.total || 0;
+  const pct = total ? Math.min(100, Math.round((build.index / total) * 100)) : (running ? 0 : 100);
+  $('knowledge-bar-fill').style.width = `${pct}%`;
+  const phaseLabel = KNOWLEDGE_PHASES[build.phase] || build.phase;
+  let text = `${phaseLabel}：${build.index}/${total} 个文件，成功 ${build.done}（${build.chunks} 块），失败 ${build.failed}`;
+  if (build.current) text += ` · 当前：${build.current}`;
+  if (build.pruned || build.prune_failed) {
+    text += ` · 清理 ${build.pruned} 个（${build.pruned_chunks} 块）`;
+    if (build.prune_failed) text += `，清理失败 ${build.prune_failed}`;
+  } else if (build.prune_skipped) {
+    text += ' · 已跳过清理';
+  }
+  $('knowledge-progress-text').textContent = text;
+  $('knowledge-cancel-btn').hidden = !running;
+  $('knowledge-cancel-btn').disabled = false;
+
+  const hint = $('knowledge-progress-hint');
+  hint.textContent = build.stop_hint || '';
+  hint.hidden = !build.stop_hint;
+
+  const failList = $('knowledge-progress-failures');
+  failList.replaceChildren();
+  for (const item of build.failures || []) {
+    failList.append(el('li', '', `${item.path}（${item.reason}）`));
+  }
+  failList.hidden = failList.childNodes.length === 0;
+  box.hidden = false;
+}
+
+async function loadKnowledgeBuild() {
+  try {
+    const data = await api('/api/knowledge/builds/current');
+    renderKnowledgeBuild(data.build);
+    if (data.build && data.build.phase === 'running') startKnowledgePoll();
+    else stopKnowledgePoll();
+  } catch (e) { /* ignore when disabled */ }
+}
+
+function startKnowledgePoll() {
+  stopKnowledgePoll();
+  state.knowledgePoll = setInterval(async () => {
+    try {
+      const data = await api('/api/knowledge/builds/current');
+      renderKnowledgeBuild(data.build);
+      if (!data.build || data.build.phase !== 'running') {
+        stopKnowledgePoll();
+        await loadKnowledgeSources();
+      }
+    } catch (e) {
+      stopKnowledgePoll();
+    }
+  }, 1000);
+}
+
+$('toggle-knowledge').addEventListener('click', () => {
+  openKnowledgePanel().catch((e) => toast(e.message));
+});
+$('close-knowledge').addEventListener('click', closePanels);
+$('knowledge-refresh').addEventListener('click', () => {
+  Promise.allSettled([loadKnowledgeStatus(), loadKnowledgeSources()]);
+});
+$('knowledge-filter').addEventListener('input', renderKnowledgeSources);
+$('knowledge-pick').addEventListener('click', async () => {
+  const btn = $('knowledge-pick');
+  knowledgeError('');
+  btn.disabled = true;
+  btn.textContent = '请在弹出的窗口里选择…';
+  try {
+    const initial = $('knowledge-dir').value.trim() || null;
+    const check = await api('/api/workspace/pick', {method: 'POST', body: initial ? {initial} : {}});
+    if (check.path) $('knowledge-dir').value = check.path;
+  } catch (e) {
+    if (e.status !== 401) knowledgeError(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '选择目录';
+  }
+});
+$('knowledge-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  knowledgeError('');
+  const directory = $('knowledge-dir').value.trim();
+  if (!directory) { knowledgeError('请填写目录路径。'); return; }
+  const exclude = $('knowledge-exclude').value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const prune = $('knowledge-prune').checked;
+  const btn = $('knowledge-preview-btn');
+  // A new preview replaces the old one, so a failed one cannot leave a stale "confirm" behind.
+  state.knowledgePreview = null;
+  $('knowledge-preview').hidden = true;
+  btn.disabled = true;
+  btn.textContent = '预演中…';
+  try {
+    const preview = await api('/api/knowledge/previews', {method: 'POST', body: {directory, exclude, prune}});
+    renderKnowledgePreview(preview);
+  } catch (e) {
+    if (e.status !== 401) knowledgeError(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '预演';
+  }
+});
+$('knowledge-confirm-btn').addEventListener('click', async () => {
+  const preview = state.knowledgePreview;
+  if (!preview) return;
+  const msg = `确认写入 ${preview.file_count} 个文件（共 ${preview.total_chunks} 块）？确认后会调用嵌入接口，按块计费。`;
+  if (!window.confirm(msg)) return;
+  knowledgeError('');
+  const btn = $('knowledge-confirm-btn');
+  btn.disabled = true;
+  try {
+    const build = await api('/api/knowledge/builds', {method: 'POST', body: {preview_id: preview.preview_id}});
+    renderKnowledgePreview(null);
+    renderKnowledgeBuild(build);
+    if (build.phase === 'running') startKnowledgePoll();
+    else await loadKnowledgeSources();
+  } catch (e) {
+    if (e.status !== 401) knowledgeError(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+$('knowledge-cancel-btn').addEventListener('click', async () => {
+  $('knowledge-cancel-btn').disabled = true;
+  try {
+    const data = await api('/api/knowledge/builds/current/cancel', {method: 'POST'});
+    if (data.build) renderKnowledgeBuild(data.build);
+  } catch (e) {
+    if (e.status !== 401) knowledgeError(e.message);
+    $('knowledge-cancel-btn').disabled = false;
+  }
 });
 
 // ---- start ----------------------------------------------------------------------------

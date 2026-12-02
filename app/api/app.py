@@ -10,7 +10,7 @@ import hmac
 import json
 import logging
 import re
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Literal
 
@@ -139,6 +139,23 @@ class SessionPersonaIn(BaseModel):
     persona_id: str
 
 
+class KnowledgePreviewIn(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    directory: str = Field(min_length=1, max_length=500)
+    exclude: list[str] = Field(default_factory=list, max_length=100)
+    prune: StrictBool = False
+
+
+class KnowledgeBuildIn(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    preview_id: str = Field(min_length=1, max_length=128)
+
+
+class KnowledgeSourceDeleteIn(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    source: str = Field(min_length=1, max_length=4096)
+
+
 def _check_id(name: str, value: str | None, *, required: bool = True) -> None:
     if value is None and not required:
         return
@@ -158,7 +175,8 @@ def create_app(service, *, user_id: str, access_token: str = '', memory=None, wr
                approval_tools: frozenset[str] = frozenset(), approval_wait_seconds: float = 300.0,
                max_run_tokens: int | None = None, max_run_seconds: float | None = None,
                folder_picker=None, mcp_servers=(), history_compression: str = 'off',
-               schedules=(), schedule_clock=None) -> FastAPI:
+               schedules=(), schedule_clock=None,
+               knowledge=None, knowledge_writes: bool = False) -> FastAPI:
     """An empty access_token disables authentication; the launcher only allows that on loopback."""
     options = {} if clock is None else {'clock': clock}
     runs = RunManager(service, user_id=user_id, max_concurrent=max_concurrent_runs,
@@ -171,6 +189,7 @@ def create_app(service, *, user_id: str, access_token: str = '', memory=None, wr
         from app.api.schedules import Scheduler
         sched_opts = {} if schedule_clock is None else {'clock': schedule_clock}
         scheduler = Scheduler(runs, enabled_schedules, **sched_opts)
+    knowledge_task: asyncio.Task | None = None
 
     @asynccontextmanager
     async def lifespan(app):
@@ -179,11 +198,21 @@ def create_app(service, *, user_id: str, access_token: str = '', memory=None, wr
         yield
         if scheduler is not None:
             await scheduler.aclose()
+        if knowledge is not None:
+            knowledge.cancel()
+        if knowledge_task is not None and not knowledge_task.done():
+            try:
+                await asyncio.wait_for(asyncio.shield(knowledge_task), timeout=shutdown_timeout_seconds)
+            except asyncio.TimeoutError:
+                knowledge_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await knowledge_task
         await runs.aclose(shutdown_timeout_seconds)
 
     app = FastAPI(title='Aletheia', lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.runs = runs
     app.state.scheduler = scheduler
+    app.state.knowledge_task = None
 
     @app.middleware('http')
     async def security_headers(request, call_next):
@@ -350,6 +379,7 @@ def create_app(service, *, user_id: str, access_token: str = '', memory=None, wr
         rules = getattr(service, 'permission_rules', None)
         return {'status': 'ok', 'longterm_memory': memory is not None, 'write_enabled': write_enabled,
                 **({'personas': True} if getattr(service, 'personas', None) is not None else {}),
+                **({'knowledge': True} if knowledge is not None else {}),
                 'project_instructions': getattr(service, 'instructions_trust', None) is not None,
                 'active_runs': runs.active_count, 'options': run_options(),
                 'approval_tools': sorted(approval_tools),
@@ -681,5 +711,77 @@ def create_app(service, *, user_id: str, access_token: str = '', memory=None, wr
         if not await call(store.forget(user_id, memory_id)):
             raise ApiError(404, 'memory_not_found', '没有这条记忆。')
         return {'deleted': memory_id}
+
+    # ---- knowledge base management (D-110) ----------------------------------------------
+
+    def need_knowledge(*, write: bool = False):
+        if knowledge is None:
+            raise ApiError(404, 'knowledge_disabled', '知识库没有启用：启动后端时去掉 --no-knowledge。')
+        if write and not knowledge_writes:
+            raise ApiError(403, 'knowledge_local_only', '建库和删除只能在本机（127.0.0.1）打开的页面上做。')
+        return knowledge
+
+    async def knowledge_call(function, *args, **kwargs):
+        from app.services.knowledge_builder import KnowledgeError
+        try:
+            return await asyncio.to_thread(function, *args, **kwargs)
+        except KnowledgeError as exc:
+            status = (409 if exc.code in {'preview_expired', 'build_running'}
+                      else 404 if exc.code == 'not_found'
+                      else 503 if exc.code == 'store_unavailable'
+                      else 400)
+            raise ApiError(status, exc.code, exc.message) from None
+
+    @app.get('/api/knowledge/status', dependencies=guarded)
+    async def knowledge_status():
+        kb = need_knowledge()
+        try:
+            info = await asyncio.wait_for(asyncio.to_thread(kb.health), timeout=3.0)
+        except asyncio.TimeoutError:
+            from app.config import config
+            info = {
+                'milvus': False,
+                'embedding_key': bool(config.dashscope_api_key),
+                'extensions': list(config.rag_supported_extensions),
+                'retrieval_mode': config.rag_retrieval_mode,
+            }
+        return {**info, 'enabled': True, 'writes': bool(knowledge_writes)}
+
+    @app.get('/api/knowledge/sources', dependencies=guarded)
+    async def knowledge_sources():
+        kb = need_knowledge()
+        return await knowledge_call(kb.sources)
+
+    @app.post('/api/knowledge/previews', dependencies=guarded)
+    async def knowledge_preview(body: KnowledgePreviewIn):
+        kb = need_knowledge(write=True)
+        if any(len(item) > 500 for item in body.exclude):
+            raise ApiError(400, 'invalid_input', '排除路径过长。')
+        return await knowledge_call(kb.preview, body.directory, exclude=body.exclude, prune=body.prune)
+
+    @app.post('/api/knowledge/builds', status_code=202, dependencies=guarded)
+    async def knowledge_build(body: KnowledgeBuildIn):
+        nonlocal knowledge_task
+        kb = need_knowledge(write=True)
+        build = await knowledge_call(kb.start_build, body.preview_id)
+        knowledge_task = asyncio.create_task(asyncio.to_thread(kb.execute, build))
+        app.state.knowledge_task = knowledge_task
+        return build
+
+    @app.get('/api/knowledge/builds/current', dependencies=guarded)
+    async def knowledge_build_current():
+        kb = need_knowledge()
+        return {'build': kb.status()}
+
+    @app.post('/api/knowledge/builds/current/cancel', dependencies=guarded)
+    async def knowledge_build_cancel():
+        kb = need_knowledge(write=True)
+        cancelled = kb.cancel()
+        return {'cancelled': cancelled, 'build': kb.status()}
+
+    @app.delete('/api/knowledge/sources', dependencies=guarded)
+    async def knowledge_source_delete(body: KnowledgeSourceDeleteIn):
+        kb = need_knowledge(write=True)
+        return await knowledge_call(kb.delete_source, body.source)
 
     return app

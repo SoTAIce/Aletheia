@@ -58,6 +58,12 @@ def get_keyword_retriever() -> InMemoryBM25Retriever | None:
     return _keyword_retriever
 
 
+def invalidate_keyword_index() -> None:
+    """Drop the cached lexical index so the next search rebuilds from Milvus."""
+    global _keyword_retriever
+    _keyword_retriever = None
+
+
 def get_reranker_service() -> RerankerService:
     """Lazily load the local BGE model only when reranking is enabled."""
     global _reranker_service

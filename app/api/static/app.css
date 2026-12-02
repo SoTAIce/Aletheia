@@ -493,3 +493,22 @@ kbd { font: 11.5px/1 var(--mono); padding: 3px 6px; border: 1px solid var(--rule
 .cite-disclaimer { margin: 0; font-size: 12px; color: var(--muted); }
 .cite-invalid-msg { margin: 0; font-size: 13.5px; color: var(--fail); }
 .cite-warning { margin-top: 8px; color: var(--warn); }
+
+/* Knowledge base management drawer (D-110). */
+.knowledge-section { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.knowledge-section:first-of-type { padding-top: 0; border-top: none; }
+.knowledge-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.knowledge-heading { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); }
+.knowledge-status { display: grid; gap: 4px; font-size: 13.5px; color: var(--ink-2); }
+.knowledge-hints { display: grid; gap: 6px; }
+.knowledge-hint { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--warn-wash); color: var(--warn); font-size: 13px; overflow-wrap: anywhere; }
+.knowledge-warn { margin: 0; padding: 6px 10px; border-radius: 8px; background: var(--warn-wash); color: var(--warn); font-size: 13px; }
+.knowledge-list { max-height: 240px; overflow-y: auto; }
+.knowledge-list .source-path { margin: 0 0 4px; font: 12.5px/1.45 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.knowledge-preview, .knowledge-progress { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); }
+.knowledge-summary { margin: 0; font-size: 13.5px; color: var(--ink); }
+.knowledge-details summary { cursor: pointer; font-size: 13px; color: var(--ink-2); }
+.knowledge-file-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 180px; overflow-y: auto; display: grid; gap: 4px; font: 12px/1.45 var(--mono); color: var(--ink-2); }
+.knowledge-file-list li { overflow-wrap: anywhere; }
+.knowledge-bar { height: 8px; border-radius: 999px; background: var(--paper-2); overflow: hidden; }
+.knowledge-bar-fill { height: 100%; width: 0; background: var(--accent); transition: width .2s ease; }

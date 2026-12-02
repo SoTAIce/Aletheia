@@ -111,6 +111,29 @@ class VectorStoreManager:
             iterator.close()
         return sources
 
+    def source_counts(self, batch_size: int = 1000) -> dict[str, int]:
+        """Read-only scan counting chunks per _source without trusting num_entities."""
+        self._client_manager.connect(read_only=True)
+        collection = self._client_manager.get_collection()
+        collection.load()
+        counts: dict[str, int] = {}
+        iterator = collection.query_iterator(
+            expr='id != ""', output_fields=["metadata"],
+            batch_size=max(1, int(batch_size)),
+        )
+        try:
+            while True:
+                rows = iterator.next()
+                if not rows:
+                    break
+                for row in rows:
+                    source = (row.get("metadata") or {}).get("_source")
+                    if isinstance(source, str) and source:
+                        counts[source] = counts.get(source, 0) + 1
+        finally:
+            iterator.close()
+        return counts
+
     def delete_by_id(self, vector_id: str) -> int:
         self._client_manager.connect()
 
