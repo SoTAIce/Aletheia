@@ -1784,6 +1784,14 @@
       "evidence": "Implemented by Gemini (Antigravity CLI, gemini-4-neon-medium), checked and fixed in three places by Claude. init.ps1 2226 passed, 27 skipped; goldens unchanged. Not committed. No live model run."
     },
     {
+      "id": "data-analysis-001",
+      "name": "Data analysis charts and tables",
+      "description": "docs/data_analysis_plan.md, D-112. Host-local run_analysis tool runs model code in a new image aletheia-sandbox:py313-data (numpy, pandas, matplotlib, CJK font) with the workspace read-only, 60 s, 1 GB; a fixed in-container wrapper returns /tmp/out files as one nonce-prefixed JSON line; the host re-validates and stores them as archive kind output; the web shows images (data: URLs) and CSV previews with downloads; the CLI copies them only with --save-outputs.",
+      "status": "in_progress",
+      "dependencies": [],
+      "evidence": "Code implemented by Gemini (Antigravity CLI, gemini-4-neon-medium), checked by Claude without changes. init.ps1 2598 passed, 31 skipped; goldens unchanged. Built-in browser check with an archived turn carrying outputs (no Docker, no model): PNG and SVG shown, SVG script not run, CSV table; download endpoint headers and session isolation checked with curl. The image is not built and the real-container tests have not run (needs the user's Docker and consent to download). Not committed."
+    },
+    {
       "id": "document-formats-001",
       "name": "PDF, Word and HTML documents",
       "description": "docs/document_formats_plan.md, D-111. Shared extraction layer app/services/document_text.py: PDF via pypdf==6.18.0 (per page, citations carry the page), .docx and .html via the standard library (headings to Markdown). Knowledge base default extensions and web attachments (base64 endpoint, stored as extracted text) cover them; bounded at 20 MB, 1000 pages, 50 MB unzipped, 2M chars; no OCR, scanned PDFs reported as such.",
