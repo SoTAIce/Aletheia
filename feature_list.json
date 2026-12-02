@@ -1970,6 +1970,14 @@
       "status": "done",
       "dependencies": [],
       "evidence": "Code implemented by Gemini (Antigravity CLI, gemini-4-neon-medium); Claude fixed the secret check refusing long paths and the reloaded view showing the model's text after an edited accept, with tests. init.ps1 2634 passed, 31 skipped; goldens unchanged. Built-in browser check with a scripted model and an in-memory long-term memory: suggestion box, edit and save, dismiss, reload, repeated decision 409, 400px width. Real model use and real PostgreSQL writes not verified."
+    },
+    {
+      "id": "git-tools-001",
+      "name": "Read-only git tools and task change report",
+      "description": "docs/git_tools_plan.md, D-114. Five read-only git_* tools in the filesystem MCP server when the root is in a git work tree (scoped to the root, secrets and closed folders excluded, repo config cannot run pagers, external diffs, textconv or filter drivers); with writes on, the host snapshots the work tree before and after a task and lists changed files with line counts.",
+      "status": "done",
+      "dependencies": [],
+      "evidence": "Code implemented by Gemini (Antigravity CLI, gemini-4-neon-medium); Claude found that git diff and hash-object ran .gitattributes filter drivers and fixed it (per-driver -c overrides, --no-filters), plus an env allowlist and literal pathspecs, with tests. init.ps1 2650 passed, 31 skipped; goldens unchanged. Built-in browser check with a temp repo, real filesystem server and a scripted model: change report listed the new and edited files, not the file dirty before the task. Real model use not verified."
     }
   ],
   "cleanup_2026_11_04": {

@@ -54,6 +54,11 @@
 
 ## Session Record
 
+### 2026-12-01 — git-tools-001：只读 Git 工具和任务变更报告（D-114）
+
+- 三阶段收尾计划 3.5 排序第 5 项（之前暂缓，用户 2026-12-01 重开）。方案 `docs/git_tools_plan.md` 第 9 节七条按推荐定。
+- 由 Gemini 实施；Claude 核对时补了过滤器执行的漏洞（`diff`、`hash-object` 会执行 `.gitattributes` 挂的过滤器）、环境变量白名单和按字面匹配路径，补测试。`init.ps1` 2650 passed、31 skipped；黄金对照文件不变。内置浏览器（临时仓库、真实文件工具、假模型）看过变更报告。没有用真实模型验证。未提交。
+
 ### 2026-12-01 — memory-suggestion-001：建议记住（D-113）
 
 - 三阶段收尾计划 3.5 排序第 11 项。方案 `docs/memory_suggestion_plan.md` 第 9 节六条按推荐定：自动长期记忆冻结，改为模型提议、用户确认后写入。
