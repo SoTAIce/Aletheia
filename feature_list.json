@@ -1784,6 +1784,14 @@
       "evidence": "Implemented by Gemini (Antigravity CLI, gemini-4-neon-medium), checked and fixed in three places by Claude. init.ps1 2226 passed, 27 skipped; goldens unchanged. Not committed. No live model run."
     },
     {
+      "id": "knowledge-web-001",
+      "name": "Web knowledge base management",
+      "description": "docs/knowledge_web_plan.md, D-110. Knowledge panel in the web UI: status, sources with chunk counts, delete one source, preview then confirm a build that executes exactly the previewed files and stale sources (single-use, 10 minutes), progress and cancel between files. Builds and deletes only on loopback; BM25 index dropped after writes; CLI shares app/services/knowledge_builder.py with unchanged output.",
+      "status": "done",
+      "dependencies": [],
+      "evidence": "Implemented by Gemini (Antigravity CLI, gemini-4-neon-medium); Claude changed three things in review (no close of the shared Milvus connection after a web build, no empty-list note beside a load error, stale preview hidden on a new preview). init.ps1 2563 passed, 28 skipped; goldens unchanged. Built-in browser check with Milvus down, no confirmed write: panel, preview, policy refusal. Real writes and deletes not verified. Not committed."
+    },
+    {
       "id": "session-search-001",
       "name": "Cross-session history search",
       "description": "docs/session_search_plan.md, D-109. Lexical on-demand scan of the user's archived turns (user message and final reply only, CJK bigrams shared with find_summaries): web sidebar search (/api/search), CLI /search, and read-only tools search_conversations / read_conversation_turn limited to the current persona, excluding the current session, gated like long-term memory. Invariant: any future session delete/hide must also hide it from search.",
