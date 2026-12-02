@@ -19,6 +19,12 @@ RUN pip install pytest==8.3.4 numpy==2.3.1 pandas==2.3.0 matplotlib==3.10.3 \
     && useradd --uid 1000 --create-home --shell /usr/sbin/nologin sandbox \
     && mkdir /work && chown sandbox:sandbox /work
 
+# fonts-noto-cjk registers its family as "Noto Sans CJK JP" (the same file holds the Chinese glyphs);
+# without this default, Chinese text in charts renders as empty boxes. Kept as a last layer so the
+# downloaded layers above stay cached.
+RUN printf 'font.sans-serif: Noto Sans CJK JP, DejaVu Sans\naxes.unicode_minus: False\n' > /etc/matplotlibrc
+ENV MATPLOTLIBRC=/etc/matplotlibrc
+
 USER 1000:1000
 WORKDIR /work
 CMD ["python", "--version"]

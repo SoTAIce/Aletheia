@@ -1331,7 +1331,7 @@
 
 - 起因：智能体能在沙箱里跑 Python，但没有作图库，生成的文件也带不出容器，网页上看不到。三阶段收尾计划第三阶段排序第 10 项（想法清单 5.2）。详见 [方案](data_analysis_plan.md)。
 - 决策：
-  - **新镜像** `aletheia-sandbox:py313-data`（`deploy/sandbox/Dockerfile.data`）：固定版本的 numpy、pandas、matplotlib，加中文字体，后端设为 Agg。现有镜像和三个沙箱工具不变。镜像还没构建：要联网下载，等用户开 Docker 并同意后再做，版本号构建前再确认。
+  - **新镜像** `aletheia-sandbox:py313-data`（`deploy/sandbox/Dockerfile.data`）：固定版本的 numpy、pandas、matplotlib，加中文字体，后端设为 Agg。现有镜像和三个沙箱工具不变。2026-12-02 用户同意后按这些版本构建（684 MB）。镜像里放了 `/etc/matplotlibrc`，把“Noto Sans CJK JP”设为默认字体：`fonts-noto-cjk` 登记的是这个名字，不设的话图里的中文会显示成方块。
   - **结果回传**：容器里由宿主固定的包装程序（`app/tools/sandbox/analysis_wrapper.py`，经 `python -c` 传入）运行模型代码，收 `/tmp/out` 第一层的普通文件，打包成一行带随机前缀的 JSON 经标准输出传回。宿主上不挂任何可写目录。宿主再校验类型、文件头、大小和文件名。
   - **工具** `run_analysis`：宿主本地工具，工作区只读，60 秒，1 GB 内存。只在开了沙箱、有归档、镜像存在时出现。模型只拿到文字：运行输出、文件清单和 CSV 前 20 行，看不到图。
   - **界限**：单次最多 10 个文件，单个 5 MB，合计 20 MB，只收 png、svg、csv、json、txt、md；单个会话的生成文件不超过 500 MB。
@@ -1340,4 +1340,4 @@
   - **命令行**：列出生成的文件；只有加了 `--save-outputs 目录` 才往磁盘写，同名文件不覆盖。
 - 被否方案：挂载宿主目录收文件（写满磁盘、符号链接风险）；文件经 MCP 返回（适配器只收文字）；改现有镜像；让模型看图。
 - 来源：用户 2026-12-01“写数据分析出图出表方案”，第 9 节八条“按推荐定”。由 Gemini（Antigravity 命令行，`gemini-4-neon-medium`）实施，Claude 核对没有改动，并用内置浏览器检查了图片和表格的显示。
-- 记录：[方案](data_analysis_plan.md)；代码在 `app/tools/analysis_tool.py`、`app/tools/sandbox/`、`app/services/conversation_archive.py`、`app/api/`；测试在 `tests/test_data_analysis.py`（其中 2 个真实容器测试默认跳过）。
+- 记录：[方案](data_analysis_plan.md)；代码在 `app/tools/analysis_tool.py`、`app/tools/sandbox/`、`app/services/conversation_archive.py`、`app/api/`；测试在 `tests/test_data_analysis.py`（其中 2 个真实容器测试默认跳过，2026-12-02 已在本机跑通；同时修了一项过时的真实容器测试，见方案第 10 节）。

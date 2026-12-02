@@ -633,8 +633,8 @@ async def test_real_container_pandas_matplotlib_and_csv(tmp_path):
         'import matplotlib.pyplot as plt\n'
         'df = pd.DataFrame({"month": ["1月", "2月", "3月"], "sales": [10, 25, 18]})\n'
         'df.to_csv("/tmp/out/summary.csv", index=False)\n'
-        'plt.rcParams["font.sans-serif"] = ["Noto Sans CJK SC", "DejaVu Sans"]\n'
-        'fig, ax = plt.subplots()\n'
+        'fig, ax = plt.subplots()\n'   # no font setting: the image's default must cover Chinese
+
         'ax.plot(df["month"], df["sales"])\n'
         'ax.set_title("月度销售趋势")\n'
         'fig.savefig("/tmp/out/trend.png")\n'
@@ -642,6 +642,7 @@ async def test_real_container_pandas_matplotlib_and_csv(tmp_path):
     )
     out = await tool.invoke({'code': code})
     assert out.success and 'rows 3' in out.content
+    assert 'missing from font' not in out.content       # Chinese glyphs found without any font setting
     names = {item['name'] for item in tool.outputs}
     assert names == {'summary.csv', 'trend.png'}
     assert sandbox.leftover_containers() == []

@@ -134,6 +134,7 @@ def test_pytest_runs_and_reports(box):
 
 async def test_mcp_sandbox_server_runs_tests_end_to_end(tmp_path):
     """The MCP child gets only MCP's minimal env; it must still drive the docker CLI."""
+    from app.agent.hooks import EMPTY, using_hooks
     from app.agent.step_models import ToolCall
     from app.models.run_state import RunMemory, RunState
     from app.tools.tool_loader import local_mcp_servers, open_tool_registry
@@ -147,8 +148,10 @@ async def test_mcp_sandbox_server_runs_tests_end_to_end(tmp_path):
     async with open_tool_registry(memory, mcp_servers=servers, include_knowledge=False) as registry:
         names = {d.name for d in registry.list_definitions()}
         assert {'run_tests', 'run_python', 'write_file', 'read_file'} <= names
-        ok = await registry.invoke(ToolCall('t1', 'run_tests', {'path': ''}))
-        bad = await registry.invoke(ToolCall('t2', 'run_python', {'path': '../escape.py'}))
+        # Direct calls outside a task must say they run without hooks on purpose (D-080).
+        with using_hooks(EMPTY):
+            ok = await registry.invoke(ToolCall('t1', 'run_tests', {'path': ''}))
+            bad = await registry.invoke(ToolCall('t2', 'run_python', {'path': '../escape.py'}))
     assert ok.success and ok.content.startswith('exit code 0;') and '1 passed' in ok.content
     assert not bad.success and 'inside the workspace' in (bad.error or '')
     assert DockerSandbox(tmp_path).leftover_containers() == []
