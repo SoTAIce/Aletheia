@@ -24,6 +24,10 @@ SESSION_SEARCH_TOOL_LIMIT = 10
 SESSION_SEARCH_SNIPPET_CHARS = 240
 SESSION_SEARCH_TURN_CHARS = 6000
 
+MEMORY_SUGGESTIONS_PER_TASK = 3
+MEMORY_SUGGESTION_MAX_CHARS = 300
+MEMORY_SUGGESTION_WHY_MAX_CHARS = 120
+
 
 @dataclass(frozen=True, slots=True)
 class RunLimits:
@@ -176,6 +180,9 @@ class RunLimits:
              f'{MAX_FILES} 个 / {MAX_FILE_BYTES // (1024 * 1024)} MB / {MAX_TOTAL_BYTES // (1024 * 1024)} MB'),
             ('数据分析', '单个会话输出总量上限', f'{MAX_SESSION_OUTPUT_BYTES // (1024 * 1024)} MB'),
             ('数据分析', '允许的输出类型', '、'.join(sorted(OUTPUT_TYPES))),
+            ('建议记住', '每个任务最多建议条数', f'{MEMORY_SUGGESTIONS_PER_TASK} 条'),
+            ('建议记住', '每条建议内容上限', f'{MEMORY_SUGGESTION_MAX_CHARS} 字符'),
+            ('建议记住', '每条建议理由上限', f'{MEMORY_SUGGESTION_WHY_MAX_CHARS} 字符'),
         ]
         return rows
 

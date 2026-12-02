@@ -179,7 +179,7 @@ class DelegatingLoopRunner:
         self.review_tools = frozenset(n for n in self.worker_tools if not has_side_effect(effect_of_name(n)))
         self.format_repair_count = 0
         # Control tools can never become grants, even with a custom parent registry.
-        self.worker_tools -= {'ask_user', 'todo', 'delegate', 'review', 'review_decision'}
+        self.worker_tools -= {'ask_user', 'todo', 'delegate', 'review', 'review_decision', 'suggest_memory'}
         self.review_tools &= self.worker_tools
 
     def _lead_system(self):

@@ -1341,3 +1341,16 @@
 - 被否方案：挂载宿主目录收文件（写满磁盘、符号链接风险）；文件经 MCP 返回（适配器只收文字）；改现有镜像；让模型看图。
 - 来源：用户 2026-12-01“写数据分析出图出表方案”，第 9 节八条“按推荐定”。由 Gemini（Antigravity 命令行，`gemini-4-neon-medium`）实施，Claude 核对没有改动，并用内置浏览器检查了图片和表格的显示。
 - 记录：[方案](data_analysis_plan.md)；代码在 `app/tools/analysis_tool.py`、`app/tools/sandbox/`、`app/services/conversation_archive.py`、`app/api/`；测试在 `tests/test_data_analysis.py`（其中 2 个真实容器测试默认跳过，2026-12-02 已在本机跑通；同时修了一项过时的真实容器测试，见方案第 10 节）。
+
+## D-113 2026-12-01 建议记住：模型只能提议，用户确认后才写入；自动长期记忆冻结
+
+- 起因：跨会话记住偏好全靠用户手动 `/remember`；自动长期记忆（抽取 → 判定 → 写库）写好了但一直没接上（设计审查 3.4）。三阶段收尾计划第三阶段排序第 11 项（想法清单 3.2）。详见 [方案](memory_suggestion_plan.md)。
+- 决策：
+  - **自动长期记忆冻结**：`LongTermMemoryService.remember`、`extrator.py`、`memory_resolver.py` 的代码和测试保留，不接入、不再扩展，模块说明写明。以后要自动写入另开方案。
+  - **新工具 `suggest_memory`**（`app/tools/memory_suggestion_tool.py`，宿主本地，`effect='read'`）：只把建议记在本次任务的内存里。每个任务最多 3 条、每条 300 字、理由 120 字；同一任务内重复的、像密钥或口令的拒绝。只在配了长期记忆、本次开着长期记忆、会话有归档时提供；团队成员拿不到，调研成员本来只有只读工具集合。
+  - **带出和存放**：任务完成时 `AgentRunResult.memory_suggestions` 带上建议，随轮次结果进归档、进完成事件；失败、取消、阻塞的那次不带。
+  - **确认**：`RagAgentService.decide_memory_suggestion` 从归档读出建议，接受时调用 `remember_explicit(..., source='suggested')`（用户可以改写，保存的是用户确认的文字；人设归属和手动添加共用 `memory_owner`），再写归档新种类 `choice`（标识由轮次和序号算出，只写一次，通用读取接口读不到）。同一条只能处理一次，并发点击只有一次生效。记忆写好但处理结果没记上时如实报错，不回滚记忆。
+  - **入口**：网页接口 `POST /api/sessions/{id}/turns/{turn_id}/memory-suggestions/{index}`；回答下面的“建议记住”框（记住、改一下再记、不用）；命令行交互模式 `/keep 编号 [新内容]`、`/skip 编号`，单次运行只打印不保存。
+- 被否方案：接上自动抽取（多一次模型调用，判定错了会悄悄改库）；删掉自动记忆代码；任务结束后另调一次模型抽取建议；和已有记忆比对去重（要调嵌入接口）。
+- 来源：用户 2026-12-01“写建议记住方案”，第 9 节六条“按推荐定”。由 Gemini（Antigravity 命令行，`gemini-4-neon-medium`）实施；Claude 核对时改了两处（像密钥的判断误伤长路径；改写后重新载入显示原文），并用内置浏览器检查了网页流程。
+- 记录：[方案](memory_suggestion_plan.md)；测试在 `tests/test_memory_suggestion.py`。没有用真实模型验证。

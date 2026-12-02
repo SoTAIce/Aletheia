@@ -1,4 +1,7 @@
-"""Extract bounded long-term memory candidates without persisting them."""
+"""Extract bounded long-term memory candidates without persisting them.
+
+Not wired into production; writes only go through user-confirmed suggestions or explicit remember (D-113).
+"""
 
 from openai import AsyncOpenAI
 

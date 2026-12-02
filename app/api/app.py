@@ -114,6 +114,13 @@ class MemoryIn(BaseModel):
     shared: StrictBool = False
 
 
+class MemorySuggestionDecisionIn(BaseModel):
+    """Accept (optionally edited) or dismiss a model-proposed memory suggestion (D-113)."""
+    model_config = ConfigDict(extra='forbid')
+    action: Literal['accept', 'dismiss']
+    content: str | None = None
+
+
 class PersonaIn(BaseModel):
     """A persona to create or change (docs/persona_plan.md); in options null removes a default."""
     model_config = ConfigDict(extra='forbid')
@@ -759,14 +766,47 @@ def create_app(service, *, user_id: str, access_token: str = '', memory=None, wr
         if not body.content.strip():
             raise ApiError(400, 'invalid_input', '记忆内容不能为空。')
         _check_id('session_id', body.session_id, required=False)
-        personas = getattr(service, 'personas', None)
-        owner = {}
-        if personas is not None and body.session_id is not None and not body.shared:
-            from app.services.personas import DEFAULT_ID
-            chosen = await persona_call(personas.session_persona_id, user_id, body.session_id)
-            if chosen != DEFAULT_ID:          # the default persona's memories are shared
-                owner = {'persona_id': chosen}
+        owner = (
+            await persona_call(service.memory_owner, user_id, body.session_id, shared=body.shared)
+            if callable(getattr(service, 'memory_owner', None)) else {}
+        )
         return memory_view(await call(store.remember_explicit(user_id, body.content, **owner)))
+
+    @app.post('/api/sessions/{session_id}/turns/{turn_id}/memory-suggestions/{index}', dependencies=guarded)
+    async def decide_memory_suggestion(
+        session_id: str, turn_id: str, index: int, body: MemorySuggestionDecisionIn,
+    ):
+        need_memory()
+        _check_id('session_id', session_id)
+        _check_id('turn_id', turn_id)
+        if index < 0 or index > 99:
+            raise ApiError(400, 'invalid_input', '建议编号必须在 0～99 之间。')
+        from app.services.rag_agent_service import MemorySuggestionError
+        try:
+            result = await service.decide_memory_suggestion(
+                session_id, turn_id, index,
+                accept=(body.action == 'accept'),
+                content=body.content,
+                user_id=user_id,
+            )
+        except MemorySuggestionError as exc:
+            status = (
+                404 if exc.code in {'memory_disabled', 'not_found'}
+                else 409 if exc.code == 'already_decided'
+                else 500 if exc.code == 'choice_not_saved'
+                else 400
+            )
+            raise ApiError(status, exc.code, exc.message) from None
+        except ValueError as exc:
+            raise ApiError(400, 'invalid_input', str(exc)) from None
+        except Exception as exc:
+            error = service_error(exc)
+            if error.code == 'internal_error':
+                logger.warning('Memory suggestion decision failed: %s', type(exc).__name__)
+            raise error from None
+        if result.get('memory') is not None:
+            result = {**result, 'memory': memory_view(result['memory'])}
+        return result
 
     @app.delete('/api/memories/{memory_id}', dependencies=guarded)
     async def forget(memory_id: str):

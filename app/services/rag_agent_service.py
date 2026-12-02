@@ -53,6 +53,15 @@ from app.tools.context_archive_tool import ContextArchiveTool
 logger = logging.getLogger(__name__)
 
 
+class MemorySuggestionError(Exception):
+    """Host-authored refusal for a memory suggestion decision (D-113)."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(code)
+        self.code = code
+        self.message = message
+
+
 def _restore_result(data: dict) -> AgentRunResult:
     """Reconstruct an immutable execution receipt; never execute archived work."""
     data = dict(data)
@@ -69,6 +78,7 @@ def _restore_result(data: dict) -> AgentRunResult:
     data['citations'] = tuple(data.get('citations', ()))
     data['citation_problems'] = tuple(data.get('citation_problems', ()))
     data['outputs'] = tuple(data.get('outputs', ()))
+    data['memory_suggestions'] = tuple(data.get('memory_suggestions', ()))
     return AgentRunResult(steps=tuple(steps), **data)
 
 def _total_tokens(usage) -> int:
@@ -98,7 +108,12 @@ def _emit(on_event, event: dict) -> None:
         logger.warning('Progress callback failed: %s', type(exc).__name__)
 
 
-def _turn_view(turn: ConversationTurn, resumable: bool, outputs: list[dict] | None = None) -> dict:
+def _turn_view(
+    turn: ConversationTurn,
+    resumable: bool,
+    outputs: list[dict] | None = None,
+    memory_suggestions: list[dict] | None = None,
+) -> dict:
     """The user-facing fields of one archived turn; never tool output or run details."""
     reply = turn.messages[-1].content if len(turn.messages) > 1 and turn.messages[-1].role is MessageRole.ASSISTANT else None
     view = {'turn_id': turn.turn_id, 'task_id': turn.task_id,
@@ -109,6 +124,8 @@ def _turn_view(turn: ConversationTurn, resumable: bool, outputs: list[dict] | No
             'user': turn.messages[0].content, 'reply': reply}
     if outputs:
         view['outputs'] = [dict(item) for item in outputs if isinstance(item, dict)]
+    if memory_suggestions:
+        view['memory_suggestions'] = [dict(item) for item in memory_suggestions if isinstance(item, dict)]
     return view
 
 
@@ -299,6 +316,7 @@ class RagAgentService:
         )
         self._conversations: dict[object, ConversationMemory] = {}
         self._locks: dict[object, asyncio.Lock] = {}
+        self._choice_locks: dict[str, asyncio.Lock] = {}
         self._tasks: dict[tuple[object, str], LoopRun] = {}
         self._blocked_at: dict[tuple[object, str], float] = {}
         self._pending_outcomes: dict[tuple[object, str], tuple] = {}
@@ -974,6 +992,7 @@ class RagAgentService:
         run_hooks, audit = await self._run_hooks(key, conversation, hooks, workspace=workspace)
         local_tools: list = []
         analysis_tool = None
+        suggestion_tool = None
         if conversation.archive:
             local_tools.append(ContextArchiveTool(conversation.archive, context_manager.tool_result_chars))
             if options.get('memory'):
@@ -990,6 +1009,10 @@ class RagAgentService:
                     self, user_id=user_id, persona_id=active_persona_id,
                     exclude_session=session_id, max_chars=context_manager.tool_result_chars,
                 ).tools())
+                if self._longterm_memory is not None:
+                    from app.tools.memory_suggestion_tool import MemorySuggestionTool
+                    suggestion_tool = MemorySuggestionTool()
+                    local_tools.append(suggestion_tool)
             if self._sandbox_enabled:
                 analysis_tool = await self._make_analysis_tool(
                     workspace=options.get('workspace') or self._sandbox_workspace or self._default_workspace,
@@ -1026,6 +1049,9 @@ class RagAgentService:
                 )
                 if analysis_tool is not None and analysis_tool.outputs:
                     result = replace(result, outputs=tuple(analysis_tool.outputs))
+                if (result.status is TaskStatus.COMPLETED
+                        and suggestion_tool is not None and suggestion_tool.suggestions):
+                    result = replace(result, memory_suggestions=tuple(suggestion_tool.suggestions))
                 if key in self._spent_tokens:
                     self._spent_tokens[key] += _total_tokens(result.usage)
                 # Retain the result before resource cleanup or durable completion can fail.
@@ -1036,6 +1062,8 @@ class RagAgentService:
                     archived.pop('citation_problems', None)
                 if not archived.get('outputs'):
                     archived.pop('outputs', None)
+                if not archived.get('memory_suggestions'):
+                    archived.pop('memory_suggestions', None)
                 self._pending_outcomes[outcome_key] = (TurnStatus(result.status.value), result.content, archived)
                 if result.status is TaskStatus.BLOCKED:
                     self._tasks[(key, task.task_id)] = runtime
@@ -1310,6 +1338,116 @@ class RagAgentService:
 
         return await asyncio.to_thread(read)
 
+    def memory_owner(self, user_id: str | None, session_id: str | None, shared: bool = False) -> dict:
+        """Persona ownership for a new memory: this session's persona unless default or shared (D-113)."""
+        if self._personas is None or session_id is None or shared:
+            return {}
+        from app.services.personas import DEFAULT_ID
+        chosen = self._personas.session_persona_id(user_id, session_id)
+        if chosen != DEFAULT_ID:
+            return {'persona_id': chosen}
+        return {}
+
+    async def decide_memory_suggestion(
+        self, session_id: str, turn_id: str, index: int, *,
+        accept: bool, content: str | None = None, user_id: str | None = None,
+    ) -> dict:
+        """Accept or dismiss one archived memory suggestion; writes memory only on accept (D-113)."""
+        self._validate_identity(user_id)
+        if not isinstance(session_id, str) or not session_id.strip():
+            raise ValueError('会话编号不能为空。')
+        if not isinstance(turn_id, str) or not turn_id.strip():
+            raise ValueError('轮次编号不能为空。')
+        if type(index) is not int or index < 0:
+            raise ValueError('建议编号必须是非负整数。')
+        if type(accept) is not bool:
+            raise ValueError('操作参数必须是布尔值。')
+        final_content: str | None = None
+        if content is not None:
+            if not isinstance(content, str):
+                raise ValueError('记忆内容必须是字符串。')
+            stripped = content.strip()
+            if not stripped:
+                raise ValueError('记忆内容不能为空。')
+            if len(stripped) > 2000:
+                raise ValueError('记忆内容不能超过 2000 字。')
+            final_content = stripped
+        if self._longterm_memory is None:
+            raise MemorySuggestionError('memory_disabled', '长期记忆没有开启。')
+        if not self._memory_directory:
+            raise MemorySuggestionError('not_found', '没有这条建议。')
+        root = self._archive_root(user_id)
+        label = self._archive_label(user_id, session_id)
+        async with self._choice_locks.setdefault(label, asyncio.Lock()):
+            def load_suggestion():
+                if not ConversationArchive.exists(root, label):
+                    return None, None
+                archive = ConversationArchive(root, label)
+                try:
+                    res = archive.read_turn_result(turn_id)
+                except (KeyError, ValueError, OSError):
+                    return None, None
+                if not isinstance(res, dict):
+                    return None, None
+                items = res.get('memory_suggestions')
+                if not isinstance(items, list):
+                    return None, None
+                for item in items:
+                    if isinstance(item, dict) and item.get('index') == index:
+                        return archive, item
+                return None, None
+
+            archive, matched = await asyncio.to_thread(load_suggestion)
+            if archive is None or matched is None:
+                raise MemorySuggestionError('not_found', '没有这条建议。')
+            try:
+                existing = await asyncio.to_thread(archive.read_choice, turn_id, index)
+            except (ValueError, OSError) as exc:
+                logger.warning('Failed to read memory suggestion choice: %s', type(exc).__name__)
+                raise MemorySuggestionError('not_found', '没有这条建议。') from None
+            if existing is not None:
+                raise MemorySuggestionError('already_decided', '这条建议已经处理过。')
+
+            saved = None
+            if accept:
+                text_to_save = final_content if final_content is not None else str(matched.get('content', '')).strip()
+                if not text_to_save:
+                    raise ValueError('记忆内容不能为空。')
+                from app.models.longterm_memory import MemoryCategory
+                category = MemoryCategory(matched.get('category') or 'fact')
+                owner = await asyncio.to_thread(self.memory_owner, user_id, session_id, False)
+                async with asyncio.timeout(self._longterm_timeout_seconds):
+                    saved = await self._longterm_memory.remember_explicit(
+                        user_id, text_to_save, category=category, source='suggested', **owner,
+                    )
+                decision = 'accepted'
+                memory_id = saved.memory_id
+            else:
+                decision = 'dismissed'
+                memory_id = None
+
+            choice_record = {
+                'turn_id': turn_id,
+                'index': index,
+                'action': decision,
+                'memory_id': memory_id,
+            }
+            if accept:
+                choice_record['content'] = text_to_save   # what was saved, possibly edited by the user
+            try:
+                await asyncio.to_thread(archive.save_choice, turn_id, index, choice_record)
+            except FileExistsError:
+                raise MemorySuggestionError('already_decided', '这条建议已经处理过。') from None
+            except Exception as exc:
+                logger.warning('Failed to save memory suggestion choice: %s', type(exc).__name__)
+                if accept:
+                    raise MemorySuggestionError(
+                        'choice_not_saved',
+                        '已经记住，但没记下处理结果，这条建议可能还会显示。',
+                    ) from None
+                raise
+            return {'turn_id': turn_id, 'index': index, 'decision': decision, 'memory': saved}
+
     async def session_turns(self, session_id: str, *, user_id: str | None = None, limit: int = 20) -> list[dict]:
         """The latest turns of one session, oldest first; an unknown session has none (D-045)."""
         self._validate_identity(user_id)
@@ -1325,20 +1463,50 @@ class RagAgentService:
                     return []
                 archive = ConversationArchive(root, label)
                 turns = archive.load_turns(limit)
-                pairs = []
+                rows = []
                 for turn in turns:
                     outputs = []
+                    suggestions = []
                     try:
                         res = archive.read_turn_result(turn.turn_id)
-                        if isinstance(res, dict) and isinstance(res.get('outputs'), list):
+                    except (KeyError, ValueError, OSError) as exc:
+                        logger.warning('Skipping unreadable turn result: %s', type(exc).__name__)
+                        res = None
+                    if isinstance(res, dict):
+                        if isinstance(res.get('outputs'), list):
                             outputs = res['outputs']
-                    except (KeyError, ValueError, OSError):
-                        outputs = []
-                    pairs.append((turn, outputs))
-                return pairs
+                        if isinstance(res.get('memory_suggestions'), list):
+                            for item in res['memory_suggestions']:
+                                if not isinstance(item, dict):
+                                    continue
+                                idx = item.get('index')
+                                if type(idx) is not int or idx < 0:
+                                    continue
+                                try:
+                                    choice = archive.read_choice(turn.turn_id, idx)
+                                except (ValueError, OSError) as exc:
+                                    logger.warning('Skipping unreadable memory suggestion choice: %s',
+                                                   type(exc).__name__)
+                                    choice = None
+                                action = choice.get('action') if isinstance(choice, dict) else None
+                                decision = action if action in ('accepted', 'dismissed') else None
+                                saved = choice.get('content') if decision == 'accepted' else None
+                                suggestions.append({
+                                    'index': idx,
+                                    # An accepted suggestion shows the text that was saved.
+                                    'content': saved if isinstance(saved, str) and saved else item.get('content', ''),
+                                    'category': item.get('category', 'fact'),
+                                    'why': item.get('why'),
+                                    'decision': decision,
+                                })
+                    rows.append((turn, outputs, suggestions))
+                return rows
 
-            pairs = await asyncio.to_thread(load)
-            return [_turn_view(turn, self._resumable(key, turn), outputs=outputs) for turn, outputs in pairs]
+            rows = await asyncio.to_thread(load)
+            return [
+                _turn_view(turn, self._resumable(key, turn), outputs=outputs, memory_suggestions=suggestions)
+                for turn, outputs, suggestions in rows
+            ]
         conversation = self._conversations.get(key)
         turns = conversation.retrieve_turns(limit) if conversation is not None else []
         return [_turn_view(turn, self._resumable(key, turn)) for turn in turns]

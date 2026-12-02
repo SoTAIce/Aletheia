@@ -490,7 +490,7 @@ class ConversationArchive:
     def _artifact_path(self, ref: str) -> Path:
         if not isinstance(ref, str):
             raise ValueError("invalid archive reference")
-        match = re.fullmatch(r"ctx:([0-9a-f]{64}):(tool|summary|upload|output):([0-9a-f]{32})", ref)
+        match = re.fullmatch(r"ctx:([0-9a-f]{64}):(tool|summary|upload|output|choice):([0-9a-f]{32})", ref)
         if match is None or match[1] != self._session_digest:
             raise ValueError("invalid or foreign archive reference")
         path = self._artifact_directory() / f"{match[2]}-{match[3]}.json"
@@ -540,9 +540,11 @@ class ConversationArchive:
 
     def _read_artifact(self, ref: str) -> dict:
         path = self._artifact_path(ref)
+        kind = ref.split(":")[2]
+        if kind == "choice":
+            raise ValueError("choice artifact cannot be read via generic artifact reader")
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
-            kind = ref.split(":")[2]
             expected_keys = (
                 {"version", "session_id", "ref", "kind", "data_b64", "metadata", "created_at"}
                 if kind == "output"
@@ -646,6 +648,79 @@ class ConversationArchive:
             record = self._read_artifact(ref)
         text = self._decode_output_text(record) if record["kind"] == "output" else record["text"]
         return text[offset:offset + limit]
+
+    @staticmethod
+    def _choice_identity(turn_id: str, index: int) -> str:
+        if not isinstance(turn_id, str) or not turn_id:
+            raise ValueError("archive turn_id must be a nonempty string")
+        if type(index) is not int or index < 0:
+            raise ValueError("choice index must be a nonnegative integer")
+        return hashlib.sha256(f"{turn_id}:{index}".encode("utf-8")).hexdigest()[:32]
+
+    def save_choice(self, turn_id: str, index: int, record: dict) -> str:
+        """Atomically publish a write-once choice artifact keyed by (turn_id, index) (D-113)."""
+        identity = self._choice_identity(turn_id, index)
+        if not isinstance(record, dict):
+            raise ValueError("choice record must be a dictionary")
+        ref = f"ctx:{self._session_digest}:choice:{identity}"
+        body = {
+            "version": 1,
+            "session_id": self.session_id,
+            "ref": ref,
+            "kind": "choice",
+            "metadata": dict(record),
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        payload = json.dumps(body, ensure_ascii=False, sort_keys=True)
+        with self._lock:
+            path = self._artifact_path(ref)
+            if path.exists():
+                raise FileExistsError(ref)
+            fd, temporary = tempfile.mkstemp(prefix=".choice-", suffix=".tmp", dir=path.parent)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+                    handle.write(payload)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                self._check_path(path)
+                if path.exists():
+                    raise FileExistsError(ref)
+                os.replace(temporary, path)
+                if os.name != "nt":
+                    directory_fd = os.open(path.parent, os.O_RDONLY)
+                    try:
+                        os.fsync(directory_fd)
+                    finally:
+                        os.close(directory_fd)
+            finally:
+                Path(temporary).unlink(missing_ok=True)
+        return ref
+
+    def read_choice(self, turn_id: str, index: int) -> dict | None:
+        """Read a choice artifact's metadata for (turn_id, index); None if not yet recorded (D-113)."""
+        identity = self._choice_identity(turn_id, index)
+        ref = f"ctx:{self._session_digest}:choice:{identity}"
+        with self._lock:
+            directory = self._directory.parent / "artifacts"
+            self._check_path(directory)
+            if not directory.is_dir():
+                return None
+            path = directory / f"choice-{identity}.json"
+            self._check_path(path)
+            if not path.exists():
+                return None
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                expected = {"version", "session_id", "ref", "kind", "metadata", "created_at"}
+                if (not isinstance(data, dict) or set(data) != expected
+                        or data["version"] != 1 or data["session_id"] != self.session_id
+                        or data["ref"] != ref or data["kind"] != "choice"
+                        or not isinstance(data["metadata"], dict)):
+                    raise ValueError("invalid choice artifact metadata")
+                datetime.fromisoformat(data["created_at"])
+                return dict(data["metadata"])
+            except (ValueError, TypeError, KeyError, AttributeError) as exc:
+                raise ValueError("malformed archive artifact") from exc
 
     def save_summary(self, turn_ids, body: str, title: str, description: str,
                      *, committed: bool = True, expected_turns=None) -> SummaryEntry:

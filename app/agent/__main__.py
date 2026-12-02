@@ -329,7 +329,7 @@ async def save_outputs_to_dir(service, session_id: str, outputs, target_dir: str
     return saved
 
 
-def report(result, write=print) -> None:
+def report(result, write=print, *, interactive: bool = False) -> None:
     """Print one outcome: the answer, the Chinese explanation, then the status line the bench parses."""
     write(result.content)
     if getattr(result, 'user_message', None):
@@ -353,6 +353,18 @@ def report(result, write=print) -> None:
             media_type = item.get('media_type', '')
             size = format_size(item.get('size', 0))
             write(f'  {name}（{media_type}，{size}）')
+    suggestions = getattr(result, 'memory_suggestions', ()) or ()
+    if suggestions:
+        write('\n建议记住：')
+        for idx, item in enumerate(suggestions, start=1):
+            content = item.get('content', '') if isinstance(item, dict) else ''
+            why = item.get('why') if isinstance(item, dict) else None
+            suffix = f'（{why}）' if why else ''
+            write(f'  {idx}. {content}{suffix}')
+        if interactive:
+            write('输入 /keep 编号 记住，/keep 编号 新内容 改写后记住，/skip 编号 忽略。')
+        else:
+            write('（这些建议没有保存；在交互模式里才能保存。）')
     from app.agent.provider_state import notice
     usage = getattr(result, 'usage', None) or {}
     if usage.get('unverified_changes') is True:
@@ -371,7 +383,8 @@ INTERACTIVE_HELP = ('直接输入目标开始一个任务；任务等待回答�
                     '命令：/help 显示帮助，/new 放弃正在等待回答的任务，/exit 退出（Ctrl+D、Ctrl+Z 回车同样退出）；'
                     '/dir 查看工作目录，/dir 路径 更换工作目录；/search 关键词 搜索历史会话；'
                     '长期记忆：/remember 内容 记住一条（记在当前人设下，加 --shared 记成公共的），'
-                    '/memories 查看，/forget 编号 删除。' + PERSONA_HELP + COMMANDS_HELP)
+                    '/memories 查看，/forget 编号 删除，/keep 编号 [新内容] 记住建议，/skip 编号 忽略建议。'
+                    + PERSONA_HELP + COMMANDS_HELP)
 MEMORY_OFF = '长期记忆没有开启：在 .env 里设置 LONGTERM_MEMORY_DSN 后可用。'
 
 
@@ -419,6 +432,60 @@ async def memory_command(command, memory, user_id, write=print, *, store=None, s
     except Exception as exc:
         # Type name only: store and index errors may carry connection details.
         write(f'长期记忆操作失败：{type(exc).__name__}')
+
+
+async def suggestion_command(command, service, user_id, session_id, last_suggestions, write=print) -> None:
+    """/keep N [TEXT] and /skip N for the most recently completed turn's suggestions (D-113)."""
+    from app.services.rag_agent_service import MemorySuggestionError
+    name, _, rest = command.partition(' ')
+    rest = rest.strip()
+    if not last_suggestions or not last_suggestions[0] or not last_suggestions[1]:
+        write('刚才那轮没有建议。')
+        return
+    turn_id, items = last_suggestions
+    if name == '/keep':
+        num_str, _, edited = rest.partition(' ')
+        edited = edited.strip()
+        if not num_str.isdigit():
+            write('用法：/keep 编号 [新内容]')
+            return
+        num = int(num_str)
+        if not 1 <= num <= len(items):
+            write('没有这条建议。')
+            return
+        index = items[num - 1].get('index', num - 1) if isinstance(items[num - 1], dict) else num - 1
+        try:
+            await service.decide_memory_suggestion(
+                session_id, turn_id, index,
+                accept=True, content=(edited or None), user_id=user_id,
+            )
+            write('已记住。')
+        except MemorySuggestionError as exc:
+            write(exc.message)
+        except ValueError as exc:
+            write(str(exc))
+        except Exception as exc:
+            write(f'处理建议失败：{type(exc).__name__}')
+    else:
+        if not rest.isdigit():
+            write('用法：/skip 编号')
+            return
+        num = int(rest)
+        if not 1 <= num <= len(items):
+            write('没有这条建议。')
+            return
+        index = items[num - 1].get('index', num - 1) if isinstance(items[num - 1], dict) else num - 1
+        try:
+            await service.decide_memory_suggestion(
+                session_id, turn_id, index, accept=False, user_id=user_id,
+            )
+            write('已忽略。')
+        except MemorySuggestionError as exc:
+            write(exc.message)
+        except ValueError as exc:
+            write(str(exc))
+        except Exception as exc:
+            write(f'处理建议失败：{type(exc).__name__}')
 
 
 def _persona_store(service):
@@ -590,6 +657,7 @@ async def interactive(service, args, read_line=None, write=print, memory=None, *
     queued = args.goal      # a goal given on the command line is the first turn
     place = {}              # the working directory chosen with /dir (workspace-001)
     declined = set()        # (normalized_workspace, filename) declined for this run (D-096)
+    last_suggestions = None # (turn_id, list[dict]) of the most recently completed turn (D-113)
     await prompt_instructions(service, None, declined=declined, read_line=read_line, write=write,
                               interactive=is_tty)
     while True:
@@ -623,6 +691,9 @@ async def interactive(service, args, read_line=None, write=print, memory=None, *
         if command.split(' ', 1)[0] in ('/remember', '/memories', '/forget'):
             await memory_command(command, memory, user_id, write,
                                  store=_persona_store(service), session_id=args.session_id)
+            continue
+        if command.split(' ', 1)[0] in ('/keep', '/skip'):
+            await suggestion_command(command, service, user_id, args.session_id, last_suggestions, write)
             continue
         if command.split(' ', 1)[0] in ('/persona', '/btw'):
             await persona_command(command, service, user_id, args.session_id, write, waiting,
@@ -661,7 +732,21 @@ async def interactive(service, args, read_line=None, write=print, memory=None, *
             write(f'请求没有执行：{type(exc).__name__}')
             waiting = None
             continue
-        report(result, write)
+        report(result, write, interactive=True)
+        suggestions = getattr(result, 'memory_suggestions', ()) or ()
+        if result.status is TaskStatus.COMPLETED and suggestions:
+            turn_id = None
+            turns_fn = getattr(service, 'session_turns', None)
+            if callable(turns_fn):
+                try:
+                    recent = await turns_fn(args.session_id, user_id=user_id, limit=1)
+                    if recent:
+                        turn_id = recent[-1].get('turn_id')
+                except Exception:
+                    turn_id = None
+            last_suggestions = (turn_id, list(suggestions))
+        else:
+            last_suggestions = None
         if getattr(args, 'save_outputs', None) and getattr(result, 'outputs', ()):
             await save_outputs_to_dir(service, args.session_id, result.outputs, args.save_outputs,
                                       user_id=user_id, write=write)

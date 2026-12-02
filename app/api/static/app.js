@@ -529,6 +529,7 @@ async function refreshHealth() {
     $('status-schedules').textContent = `${schedules.length} 个`;
   }
   $('toggle-memory').hidden = !health.longterm_memory;
+  state.longtermMemory = Boolean(health.longterm_memory);
   state.knowledgeOn = Boolean(health.knowledge);
   $('toggle-knowledge').hidden = !state.knowledgeOn;
   state.personasOn = Boolean(health.personas);
@@ -1567,7 +1568,98 @@ function renderOutputs(outputs, sessionId) {
   return box;
 }
 
-// turn: {status, reply, finished_at, outputs}; extra: {message, usage, trace, citations, citationProblems, outputs}
+// ---- memory suggestions (D-113) -------------------------------------------------------
+
+function renderMemorySuggestions(suggestions, sessionId, turnId) {
+  const box = el('div', 'suggestions-box');
+  box.append(el('div', 'suggestions-title', '建议记住'));
+  for (const item of suggestions) {
+    const row = el('div', 'suggestion-item');
+    const main = el('div', 'suggestion-main');
+    const contentEl = el('div', 'suggestion-content', item.content || '');
+    main.append(contentEl);
+    if (item.why) main.append(el('div', 'suggestion-why', item.why));
+    row.append(main);
+
+    const statusText = (decision) => (decision === 'accepted' ? '已记住' : '已忽略');
+    if (item.decision === 'accepted' || item.decision === 'dismissed') {
+      row.append(el('span', 'suggestion-status', statusText(item.decision)));
+      box.append(row);
+      continue;
+    }
+
+    const actions = el('div', 'suggestion-actions');
+    const keepBtn = el('button', 'mini-btn', '记住');
+    keepBtn.type = 'button';
+    const editBtn = el('button', 'mini-btn', '改一下再记');
+    editBtn.type = 'button';
+    const skipBtn = el('button', 'mini-btn', '不用');
+    skipBtn.type = 'button';
+    actions.append(keepBtn, editBtn, skipBtn);
+    row.append(actions);
+
+    const editWrap = el('div', 'suggestion-edit');
+    editWrap.hidden = true;
+    const area = el('textarea', '');
+    area.rows = 2;
+    area.maxLength = 2000;
+    area.value = item.content || '';
+    const editActions = el('div', 'suggestion-edit-actions');
+    const saveBtn = el('button', 'mini-btn', '保存');
+    saveBtn.type = 'button';
+    const cancelBtn = el('button', 'mini-btn', '取消');
+    cancelBtn.type = 'button';
+    editActions.append(saveBtn, cancelBtn);
+    editWrap.append(area, editActions);
+    row.append(editWrap);
+
+    const setBusy = (busy) => {
+      for (const b of [keepBtn, editBtn, skipBtn, saveBtn, cancelBtn]) b.disabled = busy;
+      area.disabled = busy;
+    };
+
+    const submit = async (action, editedContent) => {
+      setBusy(true);
+      const body = editedContent !== undefined ? {action, content: editedContent} : {action};
+      const path = `/api/sessions/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(turnId)}`
+        + `/memory-suggestions/${encodeURIComponent(String(item.index))}`;
+      try {
+        const res = await api(path, {method: 'POST', body});
+        if (editedContent !== undefined) contentEl.textContent = editedContent.trim();
+        actions.remove();
+        editWrap.remove();
+        row.append(el('span', 'suggestion-status', statusText(res.decision || (action === 'accept' ? 'accepted' : 'dismissed'))));
+        if (action === 'accept' && $('memory') && !$('memory').hidden) {
+          loadMemories().catch((e) => toast(e.message));
+        }
+      } catch (e) {
+        setBusy(false);
+        toast(e.message);
+      }
+    };
+
+    keepBtn.addEventListener('click', () => submit('accept'));
+    skipBtn.addEventListener('click', () => submit('dismiss'));
+    editBtn.addEventListener('click', () => {
+      area.value = contentEl.textContent || item.content || '';
+      editWrap.hidden = false;
+      area.focus();
+    });
+    cancelBtn.addEventListener('click', () => {
+      editWrap.hidden = true;
+    });
+    saveBtn.addEventListener('click', () => {
+      const next = area.value.trim();
+      if (!next) { toast('记忆内容不能为空。'); return; }
+      submit('accept', next);
+    });
+
+    box.append(row);
+  }
+  return box;
+}
+
+// turn: {status, reply, finished_at, outputs, memory_suggestions}; extra: {message, usage, trace, citations, citationProblems, outputs, memorySuggestions}
 function agentPart(turn, extra = {}) {
   const part = el('div', 'agent-part');
   part.append(speaker('Aletheia', 'agent', turn.finished_at, turn.status));
@@ -1628,6 +1720,12 @@ function agentPart(turn, extra = {}) {
   const outputs = Array.isArray(extra.outputs) ? extra.outputs : (Array.isArray(turn.outputs) ? turn.outputs : []);
   if (turn.status === 'completed' && outputs.length && state.session) {
     part.append(renderOutputs(outputs, state.session));
+  }
+  const suggestions = Array.isArray(extra.memorySuggestions)
+    ? extra.memorySuggestions
+    : (Array.isArray(turn.memory_suggestions) ? turn.memory_suggestions : []);
+  if (turn.status === 'completed' && state.longtermMemory && suggestions.length && state.session && turn.turn_id) {
+    part.append(renderMemorySuggestions(suggestions, state.session, turn.turn_id));
   }
   const usage = extra.usage;
   if (turn.status === 'completed' || (usage && usage.model_calls)) {
@@ -2012,10 +2110,11 @@ class LiveView {
       trace.open = event.type === 'failed';
     }
     const turn = {status: event.type, reply: event.content || event.question || '', finished_at: new Date().toISOString(),
-                  task_id: event.task_id};
+                  task_id: event.task_id, turn_id: this.runId ? `request:${this.runId}` : null};
     this.part.replaceWith(agentPart(turn, {message: event.message, usage: event.usage, trace,
                                            citations: event.citations, citationProblems: event.citation_problems,
-                                           outputs: event.outputs}));
+                                           outputs: event.outputs,
+                                           memorySuggestions: event.memory_suggestions}));
     if (event.type === 'blocked') { state.waiting = {task_id: event.task_id, question: event.question}; updateComposer(); }
     scrollToEnd();
     notifyRun(event.type, this.runId);

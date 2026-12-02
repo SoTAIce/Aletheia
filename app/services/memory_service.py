@@ -1,4 +1,8 @@
-"""Compose long-term memory operations; PostgreSQL is the source of truth."""
+"""Compose long-term memory operations; PostgreSQL is the source of truth.
+
+Automatic extraction/resolution via remember() is not wired into production;
+writes only go through user-confirmed suggestions or explicit remember (D-113).
+"""
 
 from dataclasses import replace
 

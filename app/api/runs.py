@@ -129,6 +129,17 @@ def terminal_event(result) -> tuple[str, dict]:
                 {'ref': item['ref'], 'name': item['name'], 'media_type': item['media_type'], 'size': item['size']}
                 for item in outputs if isinstance(item, dict)
             ]
+        suggestions = getattr(result, 'memory_suggestions', ()) or ()
+        if suggestions:
+            event['memory_suggestions'] = [
+                {
+                    'index': item['index'],
+                    'content': item['content'],
+                    'category': item['category'],
+                    'why': item.get('why'),
+                }
+                for item in suggestions if isinstance(item, dict)
+            ]
         return 'completed', event
     if result.status is TaskStatus.BLOCKED:
         return 'blocked', {'type': 'blocked', 'task_id': result.task_id, 'question': result.content}
