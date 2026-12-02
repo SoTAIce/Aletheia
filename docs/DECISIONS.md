@@ -1312,3 +1312,17 @@
 - 被否方案：局域网地址也能建库；定时或监视目录自动重建；删除或重建整个集合；按价格估算费用（不知道实时单价，只显示块数和字数）。
 - 来源：用户 2026-12-01“写网页端知识库管理方案”，第 8 节七条“按推荐定”。由 Gemini（Antigravity 命令行，`gemini-4-neon-medium`）实施，Claude 核对改了三处（见方案第 9 节），并用内置浏览器在 Milvus 没开时检查了面板和预演。
 - 记录：[方案](knowledge_web_plan.md)；代码在 `app/services/knowledge_builder.py`、`app/api/app.py`、`app/api/static/`；测试在 `tests/test_knowledge_web.py`。
+
+## D-111 2026-12-01 更多文档格式：PDF、Word、网页进知识库和附件，加依赖 pypdf
+
+- 起因：知识库只收 `.md`、`.txt`、`.py`、`.json`，网页附件只收 UTF-8 文本，而个人资料里最常见的是 PDF 和 Word。三阶段收尾计划第三阶段排序第 9 项（想法清单 2.2）。详见 [方案](document_formats_plan.md)。
+- 决策：
+  - 新增提取层 `app/services/document_text.py`，建库和附件共用：PDF 用 `pypdf` 逐页提取；`.docx` 用标准库读 `word/document.xml`，标题样式转成 `#`～`###`；`.html`/`.htm` 用标准库解析，去掉脚本和样式。
+  - **依赖**：`pyproject.toml` 加 `pypdf==6.18.0`（本机已装，没有下载），用户 2026-12-01 同意。Word 和网页不加依赖。
+  - PDF 块带 `page`，引用的 `heading` 末尾加“第 N 页”；Word 和网页走 Markdown 切法，标题进 `h1`～`h3`。`[ref:n]` 块格式不变。
+  - 界限：单个文件 20 MB、PDF 1000 页、`.docx` 解压 50 MB、提取文字 200 万字；拒绝 DTD 和实体；加密、损坏、超限的文件只算这一个文件失败。
+  - 没有文字的 PDF（扫描件）不做文字识别，如实报“可能是扫描件”；部分页没有文字时照常处理并提示。
+  - 知识库默认扩展名加上 `.pdf`、`.docx`、`.html`、`.htm`（可用 `RAG_SUPPORTED_EXTENSIONS` 覆盖）。网页附件对这几种格式走新接口 `POST /api/sessions/{id}/attachments/file`（base64），服务端提取后按文字附件保存，不保存原文件。
+- 被否方案：文字识别；`.doc`、`.pptx`、`.xlsx`、`.epub`；抓取网址；保存附件原文件；用更重的解析库（`python-docx`、`beautifulsoup4` 等）。
+- 来源：用户 2026-12-01“写更多文档格式方案”，第 8 节七条“按推荐定”。由 Gemini（Antigravity 命令行，`gemini-4-neon-medium`）实施，Claude 核对改了一处（失败原因带上提取层的说明），并用内置浏览器检查了附件和预演。
+- 记录：[方案](document_formats_plan.md)；代码在 `app/services/document_text.py`、`document_splitter_service.py`、`vector_index_service.py`、`app/api/app.py`；测试在 `tests/test_document_formats.py`。

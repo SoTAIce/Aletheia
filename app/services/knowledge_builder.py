@@ -45,7 +45,22 @@ def _exception_type(exc: BaseException) -> str:
     return type(exc).__name__
 
 
+def _extraction_message(exc: BaseException) -> str | None:
+    """The fixed Chinese reason of a DocumentTextError in the cause chain (D-111), if any."""
+    from app.services.document_text import DocumentTextError
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        if isinstance(exc, DocumentTextError):
+            return exc.message
+        exc = exc.__cause__
+    return None
+
+
 def _failure(exc: BaseException) -> str:
+    message = _extraction_message(exc)
+    if message is not None:     # fixed text written by the extractor, never document content
+        return f"{STAGE_LABELS['read']}：{message}"
     label = STAGE_LABELS.get(getattr(exc, 'stage', None))
     return f'{label}，{_exception_type(exc)}' if label else _exception_type(exc)
 
@@ -157,23 +172,33 @@ class KnowledgeBuilder:
             raise KnowledgeError('directory_not_found', '这个目录不存在。')
         return path.resolve()
 
-    def _count_file(self, path: Path) -> tuple[int, int]:
-        """Return (chunk_count, total_chars) for one file without writing to Milvus."""
+    def _count_file(self, path: Path) -> tuple[int, int, list[str]]:
+        """Return (chunk_count, total_chars, notes) for one file without writing to Milvus."""
+        from app.services.document_text import EXTRACTED_SUFFIXES, extract_file
         from app.services.vector_index_service import VectorIndexService
-        use_split = (
+        count_with_notes = getattr(self._index_service, 'count_chunks_with_notes', None)
+        custom_count_chunks = (
             isinstance(self._index_service, VectorIndexService)
-            and 'count_chunks' not in self._index_service.__dict__
-            and type(self._index_service).count_chunks is VectorIndexService.count_chunks
+            and (
+                'count_chunks' in self._index_service.__dict__
+                or type(self._index_service).count_chunks is not VectorIndexService.count_chunks
+            )
         )
-        if use_split:
-            _, docs = self._index_service._split(path)
-            return len(docs), sum(len(getattr(doc, 'page_content', '')) for doc in docs)
+        if callable(count_with_notes) and not custom_count_chunks:
+            chunks, chars, notes = count_with_notes(path)
+            return int(chunks), int(chars), list(notes)
         chunks = int(self._index_service.count_chunks(path))
-        try:
-            chars = len(path.read_text(encoding='utf-8-sig')) if path.is_file() else 0
-        except OSError:
-            chars = 0
-        return chunks, chars
+        if path.suffix.lower() in EXTRACTED_SUFFIXES:
+            try:
+                chars = len(extract_file(path).text) if path.is_file() else 0
+            except Exception:
+                chars = 0
+        else:
+            try:
+                chars = len(path.read_text(encoding='utf-8-sig')) if path.is_file() else 0
+            except OSError:
+                chars = 0
+        return chunks, chars, []
 
     def preview(self, directory: str | Path, exclude: Iterable[str] = (), prune: bool = False) -> dict[str, Any]:
         root = self._check_directory(directory)
@@ -204,17 +229,17 @@ class KnowledgeBuilder:
             rel = path.relative_to(root).as_posix()
             resolved = path.resolve().as_posix()
             try:
-                chunks, chars = self._count_file(path)
+                chunks, chars, notes = self._count_file(path)
             except Exception as exc:
                 failed += 1
                 if len(file_items) < MAX_PREVIEW_ITEMS:
-                    file_items.append({'path': rel, 'chunks': 0, 'action': None, 'error': _read_failure(exc)})
+                    file_items.append({'path': rel, 'chunks': 0, 'action': None, 'error': _read_failure(exc), 'notes': []})
                 continue
             total_chunks += chunks
             total_chars += chars
             action = ('replace' if resolved in existing else 'add') if sources_known and existing is not None else None
             if len(file_items) < MAX_PREVIEW_ITEMS:
-                file_items.append({'path': rel, 'chunks': chunks, 'action': action, 'error': None})
+                file_items.append({'path': rel, 'chunks': chunks, 'action': action, 'error': None, 'notes': notes})
 
         prefix = source_prefix(root)
         if prune and sources_known and existing is not None:

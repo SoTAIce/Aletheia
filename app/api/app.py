@@ -6,9 +6,12 @@ never taken from a request. Every error body is {"code", "message"} without exce
 """
 
 import asyncio
+import base64
+import binascii
 import hmac
 import json
 import logging
+import math
 import re
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -86,6 +89,12 @@ class AttachmentIn(BaseModel):
     model_config = ConfigDict(extra='forbid')
     name: str
     content: str
+
+
+class AttachmentFileIn(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    name: str
+    data: str
 
 
 class ApprovalIn(BaseModel):
@@ -525,6 +534,42 @@ def create_app(service, *, user_id: str, access_token: str = '', memory=None, wr
         except ValueError as exc:
             if 'archive' in str(exc):
                 raise ApiError(400, 'attachments_unavailable', '服务没有开启对话归档，不能附带文件。') from None
+            raise ApiError(400, 'invalid_input', '附件不符合要求。') from None
+
+    @app.post('/api/sessions/{session_id}/attachments/file', status_code=201, dependencies=guarded)
+    async def attach_file(session_id: str, body: AttachmentFileIn):
+        """Extract text from a PDF, Word, or HTML attachment and store it in the archive."""
+        _check_id('session_id', session_id)
+        from app.services.document_text import DocumentTextError, EXTRACTED_SUFFIXES, MAX_FILE_BYTES
+        from app.services.rag_agent_service import MAX_ATTACHMENT_CHARS
+        if not body.name.strip() or len(body.name) > 500:
+            raise ApiError(400, 'invalid_input', '文件名不对。')
+        max_b64_len = math.ceil(MAX_FILE_BYTES / 3) * 4
+        if len(body.data) > max_b64_len:
+            raise ApiError(413, 'attachment_too_large', '文件超过 20 MB。')
+        suffix = Path(body.name.replace('\\', '/').rsplit('/', 1)[-1].strip()).suffix.lower()
+        if suffix not in EXTRACTED_SUFFIXES:
+            raise ApiError(400, 'invalid_input', '只能附带 PDF、Word（.docx）、网页（.html）或 UTF-8 文本文件。')
+        if not body.data:
+            raise ApiError(400, 'invalid_input', '文件内容无效。')
+        try:
+            raw = base64.b64decode(body.data, validate=True)
+        except (binascii.Error, ValueError):
+            raise ApiError(400, 'invalid_input', '文件内容编码不对。') from None
+        if len(raw) > MAX_FILE_BYTES:
+            raise ApiError(413, 'attachment_too_large', '文件超过 20 MB。')
+        try:
+            return await service.save_attachment_file(session_id, body.name, raw, user_id=user_id)
+        except DocumentTextError as exc:
+            raise ApiError(400, 'invalid_input', exc.message) from None
+        except ValueError as exc:
+            msg = str(exc)
+            if 'archive' in msg:
+                raise ApiError(400, 'attachments_unavailable', '服务没有开启对话归档，不能附带文件。') from None
+            if 'unsupported attachment format' in msg:
+                raise ApiError(400, 'invalid_input', '只能附带 PDF、Word（.docx）、网页（.html）或 UTF-8 文本文件。') from None
+            if 'attachment text too long' in msg:
+                raise ApiError(400, 'invalid_input', f'提取出的文字超过 {MAX_ATTACHMENT_CHARS:,} 字符。') from None
             raise ApiError(400, 'invalid_input', '附件不符合要求。') from None
 
     @app.get('/api/runs/{run_id}', dependencies=guarded)

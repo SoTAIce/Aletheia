@@ -51,9 +51,13 @@ class ContextBuilder:
             metadata = candidate.document.metadata or {}
             source = str(metadata.get("_source") or metadata.get("source") or "")
             file_name = str(metadata.get("_file_name") or metadata.get("file_name") or "")
-            heading_path = " > ".join(
+            heading_parts = [
                 str(metadata[key]) for key in ("h1", "h2", "h3") if metadata.get(key)
-            )
+            ]
+            page = self._line_value(metadata, "page")
+            if page is not None:
+                heading_parts.append(f"第 {page} 页")
+            heading_path = " > ".join(heading_parts)
             ref_id = len(selected) + 1
             block = (
                 f"[ref:{ref_id}]\n"

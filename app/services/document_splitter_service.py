@@ -13,6 +13,7 @@ from langchain_text_splitters import (
 from loguru import logger
 
 from app.config import config
+from app.services.document_text import ExtractedText
 
 
 class DocumentSplitterService:
@@ -69,7 +70,28 @@ class DocumentSplitterService:
             documents = self.split_json(content, file_path)
         else:
             documents = self.split_text(content, file_path)
+        return self._apply_chunk_byte_limit(documents, file_path)
 
+    def split_extracted(self, extracted: ExtractedText, file_path: str = "") -> list[Document]:
+        """Split extracted PDF or Markdown-converted text with page or heading metadata."""
+        if extracted.kind == "pdf":
+            base_meta = self._source_metadata(file_path)
+            documents: list[Document] = []
+            for page_num, page_text in extracted.pages:
+                if not page_text or not page_text.strip():
+                    continue
+                meta = {**base_meta, "page": int(page_num)}
+                documents.extend(
+                    self.text_splitter.create_documents(
+                        texts=[page_text],
+                        metadatas=[meta],
+                    )
+                )
+        else:
+            documents = self.split_markdown(extracted.text, file_path)
+        return self._apply_chunk_byte_limit(documents, file_path)
+
+    def _apply_chunk_byte_limit(self, documents: list[Document], file_path: str) -> list[Document]:
         bounded = []
         for document in documents:
             if len(document.page_content.encode("utf-8")) > self.max_chunk_bytes:

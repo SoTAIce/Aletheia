@@ -10,6 +10,8 @@ const RECENT_KEY = 'aletheia-recent-dirs'; // directories used in this tab, newe
 const NOTIFY_KEY = 'aletheia-notify';      // whether this tab sends browser notifications (D-108)
 const MAX_ATTACHMENTS = 5;
 const MAX_ATTACHMENT_CHARS = 1000000;
+const MAX_ATTACHMENT_FILE_BYTES = 20 * 1024 * 1024;
+const EXTRACTED_ATTACHMENT_RE = /\.(pdf|docx|html|htm)$/i;
 const SVG_NS = 'http://www.w3.org/2000/svg';   // a namespace name, not a resource that is loaded
 const TAG = {completed: ['done', '已完成'], blocked: ['ask', '等待你回答'], failed: ['fail', '未完成'],
              cancelled: ['', '已停止'], running: ['run', '进行中']};
@@ -1265,15 +1267,42 @@ function renderAttachments() {
   if (state.caps) $('attach-btn').disabled = Boolean(state.waiting) || state.attachments.length >= MAX_ATTACHMENTS;
 }
 
+function bytesToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const chunk = 32768;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
 async function addFiles(files) {
   if (state.waiting) { toast('回答问题时不能附带文件，请在新消息里附带。'); return; }
   for (const file of files) {
     if (state.attachments.length >= MAX_ATTACHMENTS) { toast(`一条消息最多附带 ${MAX_ATTACHMENTS} 个文件。`); break; }
+    if (EXTRACTED_ATTACHMENT_RE.test(file.name)) {
+      if (file.size > MAX_ATTACHMENT_FILE_BYTES) { toast(`${file.name} 太大了。`); continue; }
+      let buffer;
+      try { buffer = await file.arrayBuffer(); } catch (e) { toast(`读不了 ${file.name}。`); continue; }
+      const data = bytesToBase64(buffer);
+      if (!state.session) state.session = newId('web-');
+      try {
+        const stored = await api(`/api/sessions/${encodeURIComponent(state.session)}/attachments/file`,
+                                 {method: 'POST', body: {name: file.name, data}});
+        state.attachments.push(stored);
+        renderAttachments();
+        if (Array.isArray(stored.notes) && stored.notes.length) toast(stored.notes[0]);
+      } catch (e) {
+        if (e.status !== 401) toast(e.message);
+      }
+      continue;
+    }
     if (file.size > MAX_ATTACHMENT_CHARS * 4) { toast(`${file.name} 太大了。`); continue; }
     let text;
     try { text = await file.text(); } catch (e) { toast(`读不了 ${file.name}。`); continue; }
     if (!text || text.includes('\u0000') || text.includes('\ufffd')) {
-      toast(`${file.name} 不是 UTF-8 编码的文本文件，目前只能附带这类文件。`); continue;
+      toast(`${file.name} 不是 UTF-8 编码的文本文件；除了 PDF、Word（.docx）和网页（.html），目前只能附带这类文件。`); continue;
     }
     if (text.length > MAX_ATTACHMENT_CHARS) { toast(`${file.name} 超过 ${MAX_ATTACHMENT_CHARS.toLocaleString('zh-CN')} 字符。`); continue; }
     if (!state.session) state.session = newId('web-');
@@ -2389,7 +2418,8 @@ function renderKnowledgePreview(preview) {
   for (const f of preview.files) {
     const label = f.error ? `失败：${f.error}`
       : `${f.chunks} 块${f.action === 'add' ? '（新增）' : f.action === 'replace' ? '（替换）' : ''}`;
-    fileList.append(el('li', '', `${f.path} — ${label}`));
+    const notes = Array.isArray(f.notes) && f.notes.length ? `（${f.notes.join(' ')}）` : '';
+    fileList.append(el('li', '', `${f.path} — ${label}${notes}`));
   }
   $('knowledge-preview-details').open = false;
 

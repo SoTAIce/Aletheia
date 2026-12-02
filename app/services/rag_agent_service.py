@@ -584,6 +584,40 @@ class RagAgentService:
         ref = await asyncio.to_thread(save)
         return {'ref': ref, 'name': name, 'chars': len(text)}
 
+    async def save_attachment_file(
+        self, session_id: str, name: str, data: bytes, *, user_id: str | None = None,
+    ) -> dict:
+        """Extract text from a PDF, Word, or HTML attachment and store it in the archive."""
+        from app.services.document_text import EXTRACTED_SUFFIXES, extract
+        self._validate_identity(user_id)
+        self._validate_input('attachment', session_id)
+        if not self._memory_directory:
+            raise ValueError('attachments need the conversation archive')
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError('attachment name must not be empty')
+        name = name.replace('\\', '/').rsplit('/', 1)[-1].strip()[:200]
+        suffix = Path(name).suffix.lower()
+        if suffix not in EXTRACTED_SUFFIXES:
+            raise ValueError('unsupported attachment format')
+        if not isinstance(data, (bytes, bytearray)):
+            raise ValueError('attachment data must be bytes')
+        extracted = await asyncio.to_thread(extract, bytes(data), suffix)
+        text = extracted.text.replace('\x00', '')
+        if not text:
+            raise ValueError(f'attachment must be text of 1 to {MAX_ATTACHMENT_CHARS} characters')
+        if len(text) > MAX_ATTACHMENT_CHARS:
+            raise ValueError('attachment text too long')
+        fmt = 'html' if suffix in ('.html', '.htm') else suffix.lstrip('.')
+        notes = list(extracted.notes)
+        root, label = self._archive_root(user_id), self._archive_label(user_id, session_id)
+
+        def save():
+            return ConversationArchive(root, label).save_text(
+                text, kind='upload', metadata={'name': name, 'format': fmt, 'notes': notes},
+            )
+        ref = await asyncio.to_thread(save)
+        return {'ref': ref, 'name': name, 'chars': len(text), 'notes': notes}
+
     def task_options(self, session_id: str, task_id: str, *, user_id: str | None = None) -> dict | None:
         """The run options a live blocked task started with; a resume keeps them (D-051)."""
         options = self._task_options.get((self._session_key(user_id, session_id), task_id))

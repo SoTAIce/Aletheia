@@ -13,6 +13,7 @@ from app.services.vector_embedding_service import (
     EmbeddingConfigError, EmbeddingRequestError, EmbeddingResponseError,
 )
 from app.services.document_splitter_service import document_splitter_service
+from app.services.document_text import EXTRACTED_SUFFIXES, extract_file
 from app.services.vector_store_manager import vector_store_manager
 
 
@@ -160,21 +161,34 @@ class VectorIndexService:
             and not any(path.relative_to(root).parts[:len(prefix)] == prefix for prefix in prefixes)
         )
 
-    def _split(self, file_path: str | Path) -> tuple[str, list]:
+    def _split_with_notes(self, file_path: str | Path) -> tuple[str, list, list[str]]:
         path = Path(file_path).resolve()
         if not path.is_file():
             raise ValueError(f"file does not exist: {path}")
-        if path.suffix.lower() not in {
-            suffix.lower() for suffix in config.rag_supported_extensions
+        suffix = path.suffix.lower()
+        if suffix not in {
+            ext.lower() for ext in config.rag_supported_extensions
         }:
             raise ValueError(f"unsupported file extension: {path.suffix}")
         normalized_path = path.as_posix()
+        if suffix in EXTRACTED_SUFFIXES:
+            extracted = extract_file(path)
+            return normalized_path, self._splitter.split_extracted(extracted, normalized_path), list(extracted.notes)
         content = path.read_text(encoding="utf-8-sig")
-        return normalized_path, self._splitter.split_document(content, normalized_path)
+        return normalized_path, self._splitter.split_document(content, normalized_path), []
+
+    def _split(self, file_path: str | Path) -> tuple[str, list]:
+        normalized_path, docs, _ = self._split_with_notes(file_path)
+        return normalized_path, docs
 
     def count_chunks(self, file_path: str | Path) -> int:
         """Split only, for a dry run: no embedding call and no vector store access (D-068)."""
         return len(self._split(file_path)[1])
+
+    def count_chunks_with_notes(self, file_path: str | Path) -> tuple[int, int, list[str]]:
+        """Split only and return (chunk_count, total_chars, extraction_notes)."""
+        _, docs, notes = self._split_with_notes(file_path)
+        return len(docs), sum(len(getattr(doc, "page_content", "")) for doc in docs), notes
 
     def index_single_file(self, file_path: str | Path) -> int:
         path = Path(file_path).resolve()

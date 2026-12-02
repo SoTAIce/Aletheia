@@ -144,7 +144,7 @@ class Settings(BaseSettings):
 
     chunk_max_size: int = Field(default=800, gt=0)
     chunk_overlap: int = Field(default=100, ge=0)
-    rag_supported_extensions: tuple[str, ...] = (".md", ".txt", ".py", ".json")
+    rag_supported_extensions: tuple[str, ...] = (".md", ".txt", ".py", ".json", ".pdf", ".docx", ".html", ".htm")
 
     mcp_cls_transport: str = "streamable-http"
     mcp_cls_url: str = "http://localhost:8003/mcp"
