@@ -93,6 +93,7 @@ class AgentRunResult:
     citation_problems: tuple[int, ...] = ()   # invalid [ref:n] numbers in the final answer (D-098)
     outputs: tuple[dict, ...] = ()            # files produced by run_analysis and saved in archive (D-112)
     memory_suggestions: tuple[dict, ...] = () # D-113
+    changes: tuple[dict, ...] = ()            # D-114
 
     @property
     def user_message(self) -> str | None:

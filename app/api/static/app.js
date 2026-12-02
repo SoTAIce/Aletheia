@@ -1659,7 +1659,51 @@ function renderMemorySuggestions(suggestions, sessionId, turnId) {
   return box;
 }
 
-// turn: {status, reply, finished_at, outputs, memory_suggestions}; extra: {message, usage, trace, citations, citationProblems, outputs, memorySuggestions}
+// ---- workspace change report (D-114) --------------------------------------------------
+
+const CHANGE_STATUS_LABELS = {added: '新增', modified: '修改', deleted: '删除'};
+
+function renderChanges(changes) {
+  const box = el('details', 'changes-box');
+  let fileCount = 0;
+  let moreCount = 0;
+  for (const item of changes) {
+    if (!item || typeof item !== 'object') continue;
+    if (item.path === null && typeof item.more === 'number') {
+      moreCount += item.more;
+    } else if (typeof item.path === 'string') {
+      fileCount += 1;
+    }
+  }
+  const total = fileCount + moreCount;
+  box.append(el('summary', 'changes-summary', `任务期间工作目录里的改动（${total} 个文件）`));
+  const list = el('ul', 'changes-list');
+  for (const item of changes) {
+    if (!item || typeof item !== 'object') continue;
+    if (item.path === null && typeof item.more === 'number') {
+      list.append(el('li', 'change-more', `还有 ${item.more} 个文件没有列出`));
+      continue;
+    }
+    if (typeof item.path !== 'string') continue;
+    const row = el('li', 'change-item');
+    const status = typeof item.status === 'string' ? item.status : '';
+    row.append(
+      el('span', 'change-status ' + status, CHANGE_STATUS_LABELS[status] || status),
+      el('span', 'change-path', item.path),
+    );
+    const hasNumbers = typeof item.added === 'number' && typeof item.deleted === 'number';
+    const statsText = hasNumbers ? `+${item.added} -${item.deleted}` : '二进制';
+    row.append(el('span', 'change-stats', statsText));
+    if (item.preexisting) {
+      row.append(el('span', 'change-preexisting', '任务前已有改动'));
+    }
+    list.append(row);
+  }
+  box.append(list);
+  return box;
+}
+
+// turn: {status, reply, finished_at, outputs, memory_suggestions, changes}; extra: {message, usage, trace, citations, citationProblems, outputs, memorySuggestions, changes}
 function agentPart(turn, extra = {}) {
   const part = el('div', 'agent-part');
   part.append(speaker('Aletheia', 'agent', turn.finished_at, turn.status));
@@ -1716,6 +1760,10 @@ function agentPart(turn, extra = {}) {
   if (turn.status === 'completed' && citationProblems.length) {
     const bad = citationProblems.map((n) => `[${n}]`).join('、');
     part.append(el('p', 'note cite-warning', `提示：答案里的引用 ${bad} 不在本次检索结果里（只核对了编号是否存在）`));
+  }
+  const changes = Array.isArray(extra.changes) ? extra.changes : (Array.isArray(turn.changes) ? turn.changes : []);
+  if ((turn.status === 'completed' || turn.status === 'failed') && changes.length) {
+    part.append(renderChanges(changes));
   }
   const outputs = Array.isArray(extra.outputs) ? extra.outputs : (Array.isArray(turn.outputs) ? turn.outputs : []);
   if (turn.status === 'completed' && outputs.length && state.session) {
@@ -2113,6 +2161,7 @@ class LiveView {
                   task_id: event.task_id, turn_id: this.runId ? `request:${this.runId}` : null};
     this.part.replaceWith(agentPart(turn, {message: event.message, usage: event.usage, trace,
                                            citations: event.citations, citationProblems: event.citation_problems,
+                                           changes: event.changes,
                                            outputs: event.outputs,
                                            memorySuggestions: event.memory_suggestions}));
     if (event.type === 'blocked') { state.waiting = {task_id: event.task_id, question: event.question}; updateComposer(); }

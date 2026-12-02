@@ -112,6 +112,79 @@ def create_server(
         """List files and directories under the configured READ root."""
         return file_access.list_directory(path=path, offset=offset, limit=limit)
 
+    from app.tools.git_access import GIT_BLAME_DEFAULT_LINES, GIT_LOG_DEFAULT, GitAccess
+    git = GitAccess.detect(root, tuple(denied))
+    if git is not None:
+        @mcp.tool(annotations=READ)
+        def git_status() -> str:
+            """Show git branch and working-tree changes under the configured READ root (read-only).
+
+            Secret files and closed folders are excluded.
+            """
+            return git.status()
+
+        @mcp.tool(annotations=READ)
+        def git_log(
+            path: str | None = None,
+            ref: str | None = None,
+            max_count: int = GIT_LOG_DEFAULT,
+            since: str | None = None,
+            author: str | None = None,
+            grep: str | None = None,
+            pickaxe: str | None = None,
+        ) -> str:
+            """List recent git commits under the configured READ root (read-only).
+
+            Secret files and closed folders are excluded. max_count is 1-50 (default 20).
+            Use pickaxe to find commits that added or removed a given string. Narrow with
+            path when output is truncated.
+            """
+            return git.log(
+                path=path, ref=ref, max_count=max_count,
+                since=since, author=author, grep=grep, pickaxe=pickaxe,
+            )
+
+        @mcp.tool(annotations=READ)
+        def git_diff(
+            path: str | None = None,
+            base: str | None = None,
+            target: str | None = None,
+            staged: bool = False,
+            stat_only: bool = False,
+        ) -> str:
+            """Show git diff under the configured READ root (read-only).
+
+            Secret files and closed folders are excluded. Set staged=true for staged
+            changes, or pass base (and optional target) to compare commits. Use path or
+            stat_only=true when output is too long.
+            """
+            return git.diff(path=path, base=base, target=target, staged=staged, stat_only=stat_only)
+
+        @mcp.tool(annotations=READ)
+        def git_show(
+            ref: str,
+            path: str | None = None,
+            stat_only: bool = False,
+        ) -> str:
+            """Show one git commit's message and changes under the configured READ root (read-only).
+
+            Secret files and closed folders are excluded. Use path or stat_only=true when
+            output is too long.
+            """
+            return git.show(ref=ref, path=path, stat_only=stat_only)
+
+        @mcp.tool(annotations=READ)
+        def git_blame(
+            path: str,
+            start_line: int = 1,
+            max_lines: int = GIT_BLAME_DEFAULT_LINES,
+        ) -> str:
+            """Show the last commit, date and author for each line of a file under the READ root (read-only).
+
+            Secret files and closed folders are refused. max_lines is 1-400 (default 80).
+            """
+            return git.blame(path=path, start_line=start_line, max_lines=max_lines)
+
     return mcp
 
 

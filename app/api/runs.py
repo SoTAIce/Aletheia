@@ -140,12 +140,19 @@ def terminal_event(result) -> tuple[str, dict]:
                 }
                 for item in suggestions if isinstance(item, dict)
             ]
+        changes = getattr(result, 'changes', ()) or ()
+        if changes:
+            event['changes'] = [dict(item) for item in changes if isinstance(item, dict)]
         return 'completed', event
     if result.status is TaskStatus.BLOCKED:
         return 'blocked', {'type': 'blocked', 'task_id': result.task_id, 'question': result.content}
-    return 'failed', {'type': 'failed', 'task_id': result.task_id, 'code': 'task_failed',
-                      'failure_kind': result.failure_kind,
-                      'message': result.user_message or FAILED_MESSAGE, 'usage': result.usage}
+    event = {'type': 'failed', 'task_id': result.task_id, 'code': 'task_failed',
+             'failure_kind': result.failure_kind,
+             'message': result.user_message or FAILED_MESSAGE, 'usage': result.usage}
+    changes = getattr(result, 'changes', ()) or ()
+    if changes:
+        event['changes'] = [dict(item) for item in changes if isinstance(item, dict)]
+    return 'failed', event
 
 
 class RunManager:

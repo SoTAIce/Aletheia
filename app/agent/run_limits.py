@@ -132,6 +132,11 @@ class RunLimits:
             ANALYSIS_IMAGE, ANALYSIS_MEMORY, ANALYSIS_TIMEOUT_SECONDS,
             MAX_FILE_BYTES, MAX_FILES, MAX_SESSION_OUTPUT_BYTES, MAX_TOTAL_BYTES, OUTPUT_TYPES,
         )
+        from app.tools.git_access import (
+            CHANGES_HASH_MAX_BYTES, CHANGES_MAX_LISTED, CHANGES_MAX_TRACKED,
+            GIT_BLAME_DEFAULT_LINES, GIT_BLAME_MAX_LINES, GIT_LOG_DEFAULT, GIT_LOG_MAX,
+            GIT_OUTPUT_BYTES, GIT_TIMEOUT_SECONDS,
+        )
         summary_params = inspect.signature(SummaryScheduler.__init__).parameters
         summary_timeout = summary_params['timeout_seconds'].default
         summary_attempts = summary_params['max_attempts'].default
@@ -183,6 +188,11 @@ class RunLimits:
             ('建议记住', '每个任务最多建议条数', f'{MEMORY_SUGGESTIONS_PER_TASK} 条'),
             ('建议记住', '每条建议内容上限', f'{MEMORY_SUGGESTION_MAX_CHARS} 字符'),
             ('建议记住', '每条建议理由上限', f'{MEMORY_SUGGESTION_WHY_MAX_CHARS} 字符'),
+            ('Git', '单条命令输出上限 / 时限', f'{GIT_OUTPUT_BYTES // 1024} KB / {GIT_TIMEOUT_SECONDS} 秒'),
+            ('Git', 'git_log 条数（默认 / 上限）', f'{GIT_LOG_DEFAULT} / {GIT_LOG_MAX} 条'),
+            ('Git', 'git_blame 行数（默认 / 上限）', f'{GIT_BLAME_DEFAULT_LINES} / {GIT_BLAME_MAX_LINES} 行'),
+            ('Git', '变更报告上限（比对 / 列出 / 单文件摘要）',
+             f'{CHANGES_MAX_TRACKED} 个 / {CHANGES_MAX_LISTED} 个 / {CHANGES_HASH_MAX_BYTES // (1024 * 1024)} MB'),
         ]
         return rows
 

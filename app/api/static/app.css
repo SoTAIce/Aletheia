@@ -502,6 +502,32 @@ kbd { font: 11.5px/1 var(--mono); padding: 3px 6px; border: 1px solid var(--rule
 .cite-warning { margin-top: 8px; color: var(--warn); }
 
 /* Analysis output files (D-112). */
+.changes-box {
+  margin: 12px 0 6px; padding: 10px 14px; border: 1px solid var(--rule-strong);
+  border-radius: 10px; background: var(--card); font-size: 13.5px;
+}
+.changes-summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.changes-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.change-item {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px;
+  padding-top: 6px; border-top: 1px solid var(--rule); min-width: 0;
+}
+.change-item:first-child { padding-top: 0; border-top: none; }
+.change-status {
+  font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 999px;
+  background: var(--paper-2); color: var(--ink-2); flex: none;
+}
+.change-status.added { color: var(--ok); }
+.change-status.modified { color: var(--warn); }
+.change-status.deleted { color: var(--fail); }
+.change-path {
+  font: 13px/1.45 var(--mono); color: var(--ink); flex: 1 1 160px;
+  min-width: 0; overflow-wrap: anywhere; word-break: break-word;
+}
+.change-stats { font: 12.5px/1.4 var(--mono); color: var(--ink-2); white-space: nowrap; }
+.change-preexisting { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.change-more { padding-top: 6px; border-top: 1px solid var(--rule); font-size: 12.5px; color: var(--muted); }
+
 .outputs-box { display: grid; gap: 10px; margin: 12px 0 6px; }
 .output-item {
   padding: 12px 14px; border: 1px solid var(--rule-strong); border-radius: 10px;

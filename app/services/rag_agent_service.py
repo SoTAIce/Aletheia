@@ -79,6 +79,7 @@ def _restore_result(data: dict) -> AgentRunResult:
     data['citation_problems'] = tuple(data.get('citation_problems', ()))
     data['outputs'] = tuple(data.get('outputs', ()))
     data['memory_suggestions'] = tuple(data.get('memory_suggestions', ()))
+    data['changes'] = tuple(data.get('changes', ()))
     return AgentRunResult(steps=tuple(steps), **data)
 
 def _total_tokens(usage) -> int:
@@ -113,6 +114,7 @@ def _turn_view(
     resumable: bool,
     outputs: list[dict] | None = None,
     memory_suggestions: list[dict] | None = None,
+    changes: list[dict] | None = None,
 ) -> dict:
     """The user-facing fields of one archived turn; never tool output or run details."""
     reply = turn.messages[-1].content if len(turn.messages) > 1 and turn.messages[-1].role is MessageRole.ASSISTANT else None
@@ -126,6 +128,8 @@ def _turn_view(
         view['outputs'] = [dict(item) for item in outputs if isinstance(item, dict)]
     if memory_suggestions:
         view['memory_suggestions'] = [dict(item) for item in memory_suggestions if isinstance(item, dict)]
+    if changes:
+        view['changes'] = [dict(item) for item in changes if isinstance(item, dict)]
     return view
 
 
@@ -142,6 +146,22 @@ def _sandbox_server_info(servers) -> tuple[str | None, tuple[str, ...]]:
                 elif arg == '--deny' and idx + 1 < len(args):
                     denied.append(args[idx + 1])
             return ws, tuple(denied)
+    return None, ()
+
+
+def _write_root_of(servers) -> tuple[str | None, tuple[str, ...]]:
+    """Extract the filesystem MCP server's --write-root and --deny paths, if configured (D-114)."""
+    for server in servers or ():
+        args = list(getattr(server, 'args', ()) or ())
+        if 'app.tools.filesystem.server' in args:
+            write_root = None
+            denied = []
+            for idx, arg in enumerate(args):
+                if arg == '--write-root' and idx + 1 < len(args):
+                    write_root = args[idx + 1]
+                elif arg == '--deny' and idx + 1 < len(args):
+                    denied.append(args[idx + 1])
+            return write_root, tuple(denied)
     return None, ()
 
 
@@ -231,6 +251,7 @@ class RagAgentService:
         clock=time.monotonic,
         sandbox_enabled: bool | None = None,
         analysis_sandbox_factory=None,
+        git_access_factory=None,
     ) -> None:
         self.streaming = streaming
         self.model = model
@@ -286,6 +307,7 @@ class RagAgentService:
         self._sandbox_workspace = sbx_ws
         self._sandbox_denied = sbx_deny
         self._analysis_sandbox_factory = analysis_sandbox_factory
+        self._git_access_factory = git_access_factory
         self._analysis_image_available: bool | None = None
         # Choosing the working directory (workspace-001, D-074): workspace_servers(root, writable)
         # gives one run's tool servers for a checked directory; None keeps the fixed mcp_servers.
@@ -1022,6 +1044,24 @@ class RagAgentService:
                 )
                 if analysis_tool is not None:
                     local_tools.append(analysis_tool)
+        servers = self._servers_for(options)
+        git_access = None
+        git_before = None
+        write_root, fs_deny = _write_root_of(servers) if options.get('write', True) else (None, ())
+        if write_root:
+            git_denied = (*self._closed_folders(), *fs_deny)
+            if self._permission_rules is not None:
+                git_denied = (*git_denied, *self._permission_rules.deny_paths_for(write_root))
+            try:
+                from app.tools.git_access import GitAccess
+                detect = self._git_access_factory or GitAccess.detect
+                git_access = await asyncio.to_thread(detect, write_root, git_denied)
+                if git_access is not None:
+                    git_before = await asyncio.to_thread(git_access.snapshot)
+            except Exception as exc:
+                logger.warning('Git change snapshot before run failed: %s', type(exc).__name__)
+                git_access = None
+                git_before = None
         async with self._role_models(cache_key, run_hooks) as models:
             model = models.main
             def _on_user_mcp_unavailable(server_name: str, error_type: str) -> None:
@@ -1030,7 +1070,7 @@ class RagAgentService:
                     'result': 'unavailable', 'error': error_type,
                 })
             async with open_tool_registry(
-                memory, mcp_servers=self._servers_for(options),
+                memory, mcp_servers=servers,
                 user_servers=self._user_mcp_servers,
                 on_user_server_unavailable=_on_user_mcp_unavailable if self._user_mcp_servers else None,
                 conversation=conversation,
@@ -1047,6 +1087,16 @@ class RagAgentService:
                     explorer=self._member_role(models, 'explorer', conversation),
                     output_contract=output_contract,
                 )
+                if (result.status in (TaskStatus.COMPLETED, TaskStatus.FAILED)
+                        and git_access is not None and git_before is not None):
+                    try:
+                        git_after = await asyncio.to_thread(git_access.snapshot)
+                        if git_after is not None:
+                            git_changes = await asyncio.to_thread(git_access.changes, git_before, git_after)
+                            if git_changes:
+                                result = replace(result, changes=tuple(git_changes))
+                    except Exception as exc:
+                        logger.warning('Git change report after run failed: %s', type(exc).__name__)
                 if analysis_tool is not None and analysis_tool.outputs:
                     result = replace(result, outputs=tuple(analysis_tool.outputs))
                 if (result.status is TaskStatus.COMPLETED
@@ -1064,6 +1114,8 @@ class RagAgentService:
                     archived.pop('outputs', None)
                 if not archived.get('memory_suggestions'):
                     archived.pop('memory_suggestions', None)
+                if not archived.get('changes'):
+                    archived.pop('changes', None)
                 self._pending_outcomes[outcome_key] = (TurnStatus(result.status.value), result.content, archived)
                 if result.status is TaskStatus.BLOCKED:
                     self._tasks[(key, task.task_id)] = runtime
@@ -1467,6 +1519,7 @@ class RagAgentService:
                 for turn in turns:
                     outputs = []
                     suggestions = []
+                    changes = []
                     try:
                         res = archive.read_turn_result(turn.turn_id)
                     except (KeyError, ValueError, OSError) as exc:
@@ -1475,6 +1528,8 @@ class RagAgentService:
                     if isinstance(res, dict):
                         if isinstance(res.get('outputs'), list):
                             outputs = res['outputs']
+                        if isinstance(res.get('changes'), list):
+                            changes = res['changes']
                         if isinstance(res.get('memory_suggestions'), list):
                             for item in res['memory_suggestions']:
                                 if not isinstance(item, dict):
@@ -1499,13 +1554,14 @@ class RagAgentService:
                                     'why': item.get('why'),
                                     'decision': decision,
                                 })
-                    rows.append((turn, outputs, suggestions))
+                    rows.append((turn, outputs, suggestions, changes))
                 return rows
 
             rows = await asyncio.to_thread(load)
             return [
-                _turn_view(turn, self._resumable(key, turn), outputs=outputs, memory_suggestions=suggestions)
-                for turn, outputs, suggestions in rows
+                _turn_view(turn, self._resumable(key, turn), outputs=outputs,
+                           memory_suggestions=suggestions, changes=changes)
+                for turn, outputs, suggestions, changes in rows
             ]
         conversation = self._conversations.get(key)
         turns = conversation.retrieve_turns(limit) if conversation is not None else []

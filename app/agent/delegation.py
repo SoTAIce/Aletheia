@@ -22,6 +22,7 @@ from app.tools.tool_registry import ToolRegistry
 
 RUNNER_ID = 'agent_team'
 READ_TOOLS = frozenset({'get_current_time', 'read_file', 'list_directory', 'search_files',   # D-055
+                        'git_status', 'git_log', 'git_diff', 'git_show', 'git_blame',         # D-114
                         'retrieve_knowledge', 'search_web'})
 
 

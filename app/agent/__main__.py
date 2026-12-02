@@ -208,6 +208,9 @@ def result_record(result) -> dict:
     outputs = getattr(result, 'outputs', ()) or ()
     if outputs:
         record['outputs'] = [dict(o) for o in outputs if isinstance(o, dict)]
+    changes = getattr(result, 'changes', ()) or ()
+    if changes:
+        record['changes'] = [dict(c) for c in changes if isinstance(c, dict)]
     from app.agent.run_meter import LEDGER
     outside = LEDGER.snapshot()
     if outside:
@@ -344,6 +347,22 @@ def report(result, write=print, *, interactive: bool = False) -> None:
     if citation_problems:
         bad = '、'.join(f'[{n}]' for n in citation_problems)
         write(f'\n提示：答案里的引用 {bad} 不在本次检索结果里（只核对了编号是否存在）')
+    changes = getattr(result, 'changes', ()) or ()
+    if changes:
+        status_names = {'added': '新增', 'modified': '修改', 'deleted': '删除'}
+        write('\n任务期间工作目录里的改动：')
+        for item in changes:
+            if not isinstance(item, dict):
+                continue
+            if item.get('path') is None and item.get('more'):
+                write(f"  还有 {item['more']} 个文件没有列出")
+                continue
+            label = status_names.get(item.get('status'), str(item.get('status', '')))
+            added, deleted = item.get('added'), item.get('deleted')
+            stats = '二进制' if (added is None or deleted is None) else f'+{added} -{deleted}'
+            if item.get('preexisting'):
+                stats += '，任务前已有改动'
+            write(f"  {label} {item.get('path', '')}（{stats}）")
     outputs = getattr(result, 'outputs', ()) or ()
     if outputs:
         from app.tools.analysis_tool import format_size

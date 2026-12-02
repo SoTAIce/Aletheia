@@ -20,6 +20,7 @@ EFFECTS = ('read', 'write', 'run', 'external')
 BUILTIN_EFFECTS = {
     # The filesystem server, the local tools and web search read only.
     'read_file': 'read', 'list_directory': 'read', 'search_files': 'read',
+    'git_status': 'read', 'git_log': 'read', 'git_diff': 'read', 'git_show': 'read', 'git_blame': 'read',
     'get_current_time': 'read', 'retrieve_knowledge': 'read', 'search_web': 'read',
     'read_context_artifact': 'read',
     # Runs code with the workspace mounted read-only (D-028).
