@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from unittest.mock import AsyncMock
 
 import httpx
@@ -339,6 +340,23 @@ def test_the_page_writes_text_only_and_loads_nothing_from_elsewhere():
         text = (STATIC / name).read_text(encoding='utf-8').replace("'http://www.w3.org/2000/svg'", '')
         assert 'http://' not in text and 'https://' not in text, name
     assert script.count("'http://www.w3.org/2000/svg'") == 1
+
+
+def test_narrow_topbar_buttons_stay_on_one_line():
+    # Browser test F1 (2026-12-01): at 400px the topbar buttons wrapped their text vertically.
+    # They now never wrap; on narrow screens the nav scrolls sideways and the wordmark text hides.
+    from app.api.app import STATIC
+    css = (STATIC / 'app.css').read_text(encoding='utf-8')
+    link_btn = re.search(r'^\.link-btn \{([^}]*)\}', css, re.M).group(1)
+    assert 'white-space: nowrap' in link_btn and 'flex: none' in link_btn
+    narrow = css[css.rindex('@media (max-width: 860px)'):]     # the layout block, not the earlier one
+    narrow = narrow[:narrow.index('\n}\n')]
+    topnav = re.search(r'\.topnav \{([^}]*)\}', narrow).group(1)
+    assert 'min-width: 0' in topnav and 'overflow-x: auto' in topnav
+    assert re.search(r'\.pill \{[^}]*white-space: nowrap', narrow)
+    smallest = css[css.index('@media (max-width: 520px)'):]
+    assert '.wordmark span { display: none; }' in smallest[:smallest.index('\n}\n')]
+    assert 'aria-label="Aletheia 首页"' in (STATIC / 'index.html').read_text(encoding='utf-8')
 
 
 def test_svg_from_the_model_is_shown_only_as_an_image():

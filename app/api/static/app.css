@@ -78,7 +78,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .icon-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; border: none; border-radius: 8px; background: transparent; color: var(--ink-2); }
 .icon-btn:hover { background: var(--active); }
 .icon-btn svg { width: 18px; height: 18px; }
-.link-btn { border: none; background: none; padding: 4px 2px; color: var(--ink); font-size: 14.5px; border-bottom: 2px solid transparent; }
+.link-btn { border: none; background: none; padding: 4px 2px; color: var(--ink); font-size: 14.5px; border-bottom: 2px solid transparent; white-space: nowrap; flex: none; }
 .link-btn:hover:not(:disabled), .link-btn.on { border-bottom-color: var(--ink); }
 .link-btn:disabled { opacity: .45; cursor: default; }
 .ghost-btn {
@@ -386,8 +386,10 @@ kbd { font: 11.5px/1 var(--mono); padding: 3px 6px; border: 1px solid var(--rule
   .narrow-only { display: inline-grid; }
   .topbar { gap: 10px; padding: 0 12px; }
   .search, .topnav .status { display: none; }
-  .topnav { gap: 12px; }
-  .pill { padding: 7px 14px; }
+  /* Topbar buttons never wrap; when they do not fit, the nav scrolls sideways instead (F1, 2026-12-01). */
+  .topnav { gap: 12px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .topnav::-webkit-scrollbar { display: none; }
+  .pill { padding: 7px 14px; flex: none; white-space: nowrap; }
   .sidenav { position: fixed; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); z-index: 30; transform: translateX(-105%); transition: transform .2s ease; }
   .sidenav.open { transform: none; }
   .drawer { top: 0; width: min(360px, 92vw); z-index: 30; }
@@ -395,6 +397,11 @@ kbd { font: 11.5px/1 var(--mono); padding: 3px 6px; border: 1px solid var(--rule
   .composer-wrap { padding: 0 14px 14px; }
   .hint { display: none; }
   .question-text { font-size: 19px; }
+}
+@media (max-width: 520px) {
+  .wordmark span { display: none; }
+  .topnav { gap: 10px; }
+  .pill { padding: 7px 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .sidenav { transition: none; } }
 
