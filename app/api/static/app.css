@@ -494,6 +494,28 @@ kbd { font: 11.5px/1 var(--mono); padding: 3px 6px; border: 1px solid var(--rule
 .cite-invalid-msg { margin: 0; font-size: 13.5px; color: var(--fail); }
 .cite-warning { margin-top: 8px; color: var(--warn); }
 
+/* Analysis output files (D-112). */
+.outputs-box { display: grid; gap: 10px; margin: 12px 0 6px; }
+.output-item {
+  padding: 12px 14px; border: 1px solid var(--rule-strong); border-radius: 10px;
+  background: var(--card); font-size: 13.5px;
+}
+.output-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.output-info { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.output-name { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.output-meta { font-size: 12px; color: var(--muted); }
+.output-preview { margin-top: 10px; }
+.output-img { max-width: 100%; height: auto; display: block; border-radius: 6px; border: 1px solid var(--rule); }
+.output-table-wrap { overflow-x: auto; max-height: 360px; border: 1px solid var(--rule); border-radius: 6px; }
+.output-table { width: 100%; border-collapse: collapse; font: 12.5px/1.5 var(--mono); background: var(--code); }
+.output-table th, .output-table td {
+  padding: 6px 8px; border-bottom: 1px solid var(--rule); border-right: 1px solid var(--rule);
+  text-align: left; white-space: nowrap;
+}
+.output-table th { background: var(--paper-2); font-weight: 600; color: var(--ink); }
+.output-table tr:last-child td { border-bottom: none; }
+.output-table th:last-child, .output-table td:last-child { border-right: none; }
+
 /* Knowledge base management drawer (D-110). */
 .knowledge-section { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--rule); }
 .knowledge-section:first-of-type { padding-top: 0; border-top: none; }

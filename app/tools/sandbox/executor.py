@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
 import subprocess
 import tempfile
 import threading
@@ -84,6 +85,20 @@ class RunResult:
             status = f'exit code {self.exit_code}'
         note = ' [output truncated]' if self.truncated else ''
         return f'{status}; {self.seconds:.1f}s{note}\n{self.output}'
+
+
+@dataclass(frozen=True)
+class AnalysisRun:
+    raw: str
+    truncated: bool
+    nonce: str
+    exit_code: int | None
+    timed_out: bool
+    seconds: float
+
+
+ANALYSIS_DEFAULT_LIMITS = SandboxLimits(timeout_seconds=60, memory='1g', output_chars=40_000_000)
+ANALYSIS_MAX_READ_BYTES = 30 * 1024 * 1024
 
 
 class DockerSandbox:
@@ -176,8 +191,10 @@ class DockerSandbox:
 
     # ---- docker command ----
     def build_command(self, argv: list[str], name: str, *, workspace_mode: str = 'rw',
-                      empty_file: str | None = None) -> list[str]:
-        lim = self.limits
+                      empty_file: str | None = None, image: str | None = None,
+                      limits: SandboxLimits | None = None) -> list[str]:
+        lim = limits or self.limits
+        img = image or self.image
         if workspace_mode not in ('rw', 'ro'):
             raise SandboxError('workspace mode must be rw or ro')
         masks = self.protected_mounts(empty_file, workspace_mode=workspace_mode)
@@ -190,7 +207,7 @@ class DockerSandbox:
             '--pids-limit', str(lim.pids),
             '--env', 'PYTHONDONTWRITEBYTECODE=1', '--env', 'HOME=/tmp',
             '--volume', f'{self.workspace}:/work:{workspace_mode}', *masks, '--workdir', '/work',
-            self.image, *argv,
+            img, *argv,
         ]
 
     def run_python(self, path: str, args=()) -> RunResult:
@@ -213,17 +230,44 @@ class DockerSandbox:
             argv.append(self._workspace_path(path, kind='any'))
         return self._execute(argv)
 
+    def run_analysis(self, code: str, *, wrapper_source: str, image: str,
+                     limits: SandboxLimits | None = None) -> AnalysisRun:
+        """Run analysis code via the host wrapper with the workspace read-only (D-112)."""
+        lim = limits or ANALYSIS_DEFAULT_LIMITS
+        if not isinstance(code, str) or not code.strip() or '\x00' in code:
+            raise SandboxError('code must be nonempty text')
+        if len(code) > lim.code_chars:
+            raise SandboxError(f'code must be at most {lim.code_chars} characters')
+        nonce = secrets.token_hex(16)
+        inner_timeout = f'{max(1.0, lim.timeout_seconds - 8):g}'
+        result = self._execute(
+            ['python', '-c', wrapper_source, nonce, code, inner_timeout],
+            workspace_mode='ro', image=image, limits=lim,
+            max_read_bytes=ANALYSIS_MAX_READ_BYTES,
+        )
+        return AnalysisRun(
+            raw=result.output, truncated=result.truncated, nonce=nonce,
+            exit_code=result.exit_code, timed_out=result.timed_out, seconds=result.seconds,
+        )
+
     # ---- execution ----
-    def _execute(self, argv: list[str], *, workspace_mode: str = 'rw') -> RunResult:
+    def _execute(self, argv: list[str], *, workspace_mode: str = 'rw',
+                 image: str | None = None, limits: SandboxLimits | None = None,
+                 max_read_bytes: int | None = None) -> RunResult:
         # The empty file that masks secrets lives outside the workspace and only for this run.
         with tempfile.TemporaryDirectory(prefix='aletheia-sbx-mask-') as mask_dir:
             empty = Path(mask_dir, 'empty')
             empty.write_bytes(b'')
-            return self._execute_with(argv, workspace_mode, str(empty))
+            return self._execute_with(argv, workspace_mode, str(empty),
+                                      image=image, limits=limits, max_read_bytes=max_read_bytes)
 
-    def _execute_with(self, argv: list[str], workspace_mode: str, empty_file: str) -> RunResult:
+    def _execute_with(self, argv: list[str], workspace_mode: str, empty_file: str, *,
+                      image: str | None = None, limits: SandboxLimits | None = None,
+                      max_read_bytes: int | None = None) -> RunResult:
+        lim = limits or self.limits
         name = 'aletheia-sbx-' + uuid.uuid4().hex[:12]
-        cmd = self.build_command(argv, name, workspace_mode=workspace_mode, empty_file=empty_file)
+        cmd = self.build_command(argv, name, workspace_mode=workspace_mode, empty_file=empty_file,
+                                 image=image, limits=lim)
         # The docker CLI itself needs the host env (DOCKER_HOST etc.); the container gets none of it.
         started = time.monotonic()
         try:
@@ -231,7 +275,7 @@ class DockerSandbox:
         except OSError as exc:
             raise SandboxError('docker is not available') from exc
         kept, total = bytearray(), [0]
-        cap = self.limits.output_chars * 4  # bytes; decoded and cut to chars below
+        cap = max_read_bytes if max_read_bytes is not None else lim.output_chars * 4
 
         def drain():
             while True:
@@ -246,7 +290,7 @@ class DockerSandbox:
         reader.start()
         timed_out = False
         try:
-            proc.wait(timeout=self.limits.timeout_seconds)
+            proc.wait(timeout=lim.timeout_seconds)
         except subprocess.TimeoutExpired:
             timed_out = True
             self.remove(name)
@@ -256,22 +300,25 @@ class DockerSandbox:
                 proc.kill()
         reader.join(timeout=5)
         text = kept.decode('utf-8', errors='replace')
-        truncated = total[0] > len(kept) or len(text) > self.limits.output_chars
+        truncated = total[0] > len(kept) or len(text) > lim.output_chars
         return RunResult(None if timed_out else proc.returncode, timed_out,
-                         text[:self.limits.output_chars], truncated, time.monotonic() - started)
+                         text[:lim.output_chars], truncated, time.monotonic() - started)
 
     def remove(self, name: str) -> None:
         self._run([self.docker, 'rm', '-f', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                   timeout=30, check=False)
 
     # ---- availability and cleanup ----
-    def available(self) -> bool:
+    def image_available(self, image: str) -> bool:
         try:
-            done = self._run([self.docker, 'image', 'inspect', self.image], stdout=subprocess.DEVNULL,
+            done = self._run([self.docker, 'image', 'inspect', image], stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, timeout=20, check=False)
         except (OSError, subprocess.TimeoutExpired):
             return False
         return done.returncode == 0
+
+    def available(self) -> bool:
+        return self.image_available(self.image)
 
     def leftover_containers(self) -> list[str]:
         done = self._run([self.docker, 'ps', '-aq', '--filter', f'label={LABEL}'], capture_output=True,

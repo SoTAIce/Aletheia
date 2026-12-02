@@ -91,6 +91,7 @@ class AgentRunResult:
     output: Any = None                 # parsed JSON document when an output contract passed (D-093)
     citations: tuple[dict, ...] = ()          # valid citations used in the final answer (D-098)
     citation_problems: tuple[int, ...] = ()   # invalid [ref:n] numbers in the final answer (D-098)
+    outputs: tuple[dict, ...] = ()            # files produced by run_analysis and saved in archive (D-112)
 
     @property
     def user_message(self) -> str | None:

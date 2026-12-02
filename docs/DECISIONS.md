@@ -1326,3 +1326,18 @@
 - 被否方案：文字识别；`.doc`、`.pptx`、`.xlsx`、`.epub`；抓取网址；保存附件原文件；用更重的解析库（`python-docx`、`beautifulsoup4` 等）。
 - 来源：用户 2026-12-01“写更多文档格式方案”，第 8 节七条“按推荐定”。由 Gemini（Antigravity 命令行，`gemini-4-neon-medium`）实施，Claude 核对改了一处（失败原因带上提取层的说明），并用内置浏览器检查了附件和预演。
 - 记录：[方案](document_formats_plan.md)；代码在 `app/services/document_text.py`、`document_splitter_service.py`、`vector_index_service.py`、`app/api/app.py`；测试在 `tests/test_document_formats.py`。
+
+## D-112 2026-12-01 数据分析：沙箱出图出表，文件经包装程序带回并存入归档
+
+- 起因：智能体能在沙箱里跑 Python，但没有作图库，生成的文件也带不出容器，网页上看不到。三阶段收尾计划第三阶段排序第 10 项（想法清单 5.2）。详见 [方案](data_analysis_plan.md)。
+- 决策：
+  - **新镜像** `aletheia-sandbox:py313-data`（`deploy/sandbox/Dockerfile.data`）：固定版本的 numpy、pandas、matplotlib，加中文字体，后端设为 Agg。现有镜像和三个沙箱工具不变。镜像还没构建：要联网下载，等用户开 Docker 并同意后再做，版本号构建前再确认。
+  - **结果回传**：容器里由宿主固定的包装程序（`app/tools/sandbox/analysis_wrapper.py`，经 `python -c` 传入）运行模型代码，收 `/tmp/out` 第一层的普通文件，打包成一行带随机前缀的 JSON 经标准输出传回。宿主上不挂任何可写目录。宿主再校验类型、文件头、大小和文件名。
+  - **工具** `run_analysis`：宿主本地工具，工作区只读，60 秒，1 GB 内存。只在开了沙箱、有归档、镜像存在时出现。模型只拿到文字：运行输出、文件清单和 CSV 前 20 行，看不到图。
+  - **界限**：单次最多 10 个文件，单个 5 MB，合计 20 MB，只收 png、svg、csv、json、txt、md；单个会话的生成文件不超过 500 MB。
+  - **归档**：新种类 `output`，只能经 `save_bytes` 写入（base64 存在同一条 JSON 记录里），照旧原子发布、只追加；文本类可以用 `read_context_artifact` 读。
+  - **网页**：完成事件和历史轮带 `outputs`（宿主字段）。下载接口 `GET /api/sessions/{id}/outputs/{ref}` 要令牌、限本会话，SVG 带 `sandbox` 安全策略。页面用带令牌的请求取图，转成 `data:` 地址显示，安全策略头不改；CSV 显示前 20 行；每个文件都能下载。
+  - **命令行**：列出生成的文件；只有加了 `--save-outputs 目录` 才往磁盘写，同名文件不覆盖。
+- 被否方案：挂载宿主目录收文件（写满磁盘、符号链接风险）；文件经 MCP 返回（适配器只收文字）；改现有镜像；让模型看图。
+- 来源：用户 2026-12-01“写数据分析出图出表方案”，第 9 节八条“按推荐定”。由 Gemini（Antigravity 命令行，`gemini-4-neon-medium`）实施，Claude 核对没有改动，并用内置浏览器检查了图片和表格的显示。
+- 记录：[方案](data_analysis_plan.md)；代码在 `app/tools/analysis_tool.py`、`app/tools/sandbox/`、`app/services/conversation_archive.py`、`app/api/`；测试在 `tests/test_data_analysis.py`（其中 2 个真实容器测试默认跳过）。

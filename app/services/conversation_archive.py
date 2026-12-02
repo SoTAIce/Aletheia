@@ -1,6 +1,8 @@
 """Immutable, session-bound conversation originals for a single process."""
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 from collections import deque
 from dataclasses import replace
@@ -481,26 +483,39 @@ class ConversationArchive:
                     skipped += 1
         return records, skipped
 
+    _TEXT_OUTPUT_MEDIA_TYPES = frozenset({
+        "text/csv", "application/json", "text/plain", "text/markdown",
+    })
+
     def _artifact_path(self, ref: str) -> Path:
         if not isinstance(ref, str):
             raise ValueError("invalid archive reference")
-        match = re.fullmatch(r"ctx:([0-9a-f]{64}):(tool|summary|upload):([0-9a-f]{32})", ref)
+        match = re.fullmatch(r"ctx:([0-9a-f]{64}):(tool|summary|upload|output):([0-9a-f]{32})", ref)
         if match is None or match[1] != self._session_digest:
             raise ValueError("invalid or foreign archive reference")
         path = self._artifact_directory() / f"{match[2]}-{match[3]}.json"
         self._check_path(path)
         return path
 
-    def _publish_artifact(self, kind: str, text: str, metadata: dict) -> str:
+    def _publish_artifact(self, kind: str, text: str | None, metadata: dict, *,
+                          data_b64: str | None = None) -> str:
         # upload: a text file the user dropped into the conversation (workspace-001).
-        if kind not in {"tool", "summary", "upload"} or not isinstance(text, str):
+        # output: a binary or text file produced by run_analysis (D-112), written only via save_bytes.
+        if kind == "output":
+            if text is not None or not isinstance(data_b64, str):
+                raise ValueError("invalid archive output payload")
+        elif kind not in {"tool", "summary", "upload"} or not isinstance(text, str) or data_b64 is not None:
             raise ValueError("invalid archive text or kind")
         identity = uuid4().hex
         ref = f"ctx:{self._session_digest}:{kind}:{identity}"
         path = self._artifact_path(ref)
         record = {"version": 1, "session_id": self.session_id, "ref": ref,
-                  "kind": kind, "text": text, "metadata": metadata,
+                  "kind": kind, "metadata": metadata,
                   "created_at": datetime.now(UTC).isoformat()}
+        if kind == "output":
+            record["data_b64"] = data_b64
+        else:
+            record["text"] = text
         # Encode before creating a temporary file; invalid metadata never publishes.
         payload = json.dumps(record, ensure_ascii=False, sort_keys=True)
         fd, temporary = tempfile.mkstemp(prefix=".artifact-", suffix=".tmp", dir=path.parent)
@@ -527,10 +542,17 @@ class ConversationArchive:
         path = self._artifact_path(ref)
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
-            if (set(record) != {"version", "session_id", "ref", "kind", "text", "metadata", "created_at"}
+            kind = ref.split(":")[2]
+            expected_keys = (
+                {"version", "session_id", "ref", "kind", "data_b64", "metadata", "created_at"}
+                if kind == "output"
+                else {"version", "session_id", "ref", "kind", "text", "metadata", "created_at"}
+            )
+            body_key = "data_b64" if kind == "output" else "text"
+            if (set(record) != expected_keys
                     or record["version"] != 1 or record["session_id"] != self.session_id
-                    or record["ref"] != ref or record["kind"] != ref.split(":")[2]
-                    or not isinstance(record["text"], str) or not isinstance(record["metadata"], dict)):
+                    or record["ref"] != ref or record["kind"] != kind
+                    or not isinstance(record[body_key], str) or not isinstance(record["metadata"], dict)):
                 raise ValueError("invalid artifact metadata")
             datetime.fromisoformat(record["created_at"])
             return record
@@ -539,25 +561,91 @@ class ConversationArchive:
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
             raise ValueError("malformed archive artifact") from exc
 
+    def _decode_output_text(self, record: dict) -> str:
+        media_type = record["metadata"].get("media_type")
+        if media_type not in self._TEXT_OUTPUT_MEDIA_TYPES:
+            raise ValueError("binary output cannot be read as text")
+        try:
+            raw = base64.b64decode(record["data_b64"], validate=True)
+            return raw.decode("utf-8")
+        except (binascii.Error, ValueError, UnicodeDecodeError) as exc:
+            raise ValueError("malformed archive artifact") from exc
+
     def save_text(self, text: str, *, kind: str = "tool", metadata: dict | None = None) -> str:
+        if kind not in {"tool", "summary", "upload"}:
+            raise ValueError("invalid archive text or kind")
         if metadata is not None and not isinstance(metadata, dict):
             raise ValueError("artifact metadata must be a dictionary")
         with self._lock:
             return self._publish_artifact(kind, text, metadata or {})
 
+    def save_bytes(self, data: bytes, *, kind: str = "output", metadata: dict | None = None) -> str:
+        """Atomically publish a binary/output artifact encoded as base64 in the JSON record (D-112)."""
+        if kind != "output":
+            raise ValueError("invalid archive binary kind")
+        if not isinstance(data, (bytes, bytearray)):
+            raise ValueError("artifact data must be bytes")
+        if metadata is not None and not isinstance(metadata, dict):
+            raise ValueError("artifact metadata must be a dictionary")
+        raw = bytes(data)
+        meta = dict(metadata or {})
+        meta.setdefault("size", len(raw))
+        data_b64 = base64.b64encode(raw).decode("ascii")
+        with self._lock:
+            return self._publish_artifact(kind, None, meta, data_b64=data_b64)
+
+    def read_bytes(self, ref: str) -> tuple[bytes, dict]:
+        """Read an output artifact's raw bytes and metadata; refuses other artifact kinds."""
+        with self._lock:
+            record = self._read_artifact(ref)
+        if record["kind"] != "output":
+            raise ValueError("artifact is not a binary output")
+        try:
+            raw = base64.b64decode(record["data_b64"], validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("malformed archive artifact") from exc
+        return raw, dict(record["metadata"])
+
+    def output_bytes_total(self) -> int:
+        """Total byte size of all output artifacts saved in this session."""
+        with self._lock:
+            directory = self._directory.parent / "artifacts"
+            self._check_path(directory)
+            if not directory.is_dir():
+                return 0
+            total = 0
+            for path in directory.glob("output-*.json"):
+                self._check_path(path)
+                if not re.fullmatch(r"output-[0-9a-f]{32}\.json", path.name):
+                    continue
+                try:
+                    record = json.loads(path.read_text(encoding="utf-8"))
+                    meta = record.get("metadata") if isinstance(record, dict) else None
+                    size = meta.get("size") if isinstance(meta, dict) else None
+                    if type(size) is int and size >= 0:
+                        total += size
+                    elif isinstance(record, dict) and isinstance(record.get("data_b64"), str):
+                        total += len(base64.b64decode(record["data_b64"], validate=True))
+                except (OSError, ValueError, TypeError, binascii.Error):
+                    continue
+            return total
+
     def artifact_info(self, ref: str) -> dict:
         """Kind, metadata and length of one saved text, without the text (workspace-001)."""
         with self._lock:
             record = self._read_artifact(ref)
+        text = self._decode_output_text(record) if record["kind"] == "output" else record["text"]
         return {"ref": ref, "kind": record["kind"], "metadata": dict(record["metadata"]),
-                "chars": len(record["text"])}
+                "chars": len(text)}
 
     def read_text(self, ref: str, offset: int = 0, limit: int = 8000) -> str:
         # The read size follows the model's inline tool-result budget, up to 120000 characters (D-052).
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 0 <= limit <= 200000:
             raise ValueError("invalid archive text offset or limit")
         with self._lock:
-            return self._read_artifact(ref)["text"][offset:offset + limit]
+            record = self._read_artifact(ref)
+        text = self._decode_output_text(record) if record["kind"] == "output" else record["text"]
+        return text[offset:offset + limit]
 
     def save_summary(self, turn_ids, body: str, title: str, description: str,
                      *, committed: bool = True, expected_turns=None) -> SummaryEntry:

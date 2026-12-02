@@ -7,7 +7,7 @@ import logging
 import math
 import re
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from uuid import uuid4
 from collections.abc import AsyncIterator, Sequence
@@ -68,6 +68,7 @@ def _restore_result(data: dict) -> AgentRunResult:
     data['step_log'] = tuple(data.get('step_log', ()))   # older archives have no run log (D-034)
     data['citations'] = tuple(data.get('citations', ()))
     data['citation_problems'] = tuple(data.get('citation_problems', ()))
+    data['outputs'] = tuple(data.get('outputs', ()))
     return AgentRunResult(steps=tuple(steps), **data)
 
 def _total_tokens(usage) -> int:
@@ -97,15 +98,34 @@ def _emit(on_event, event: dict) -> None:
         logger.warning('Progress callback failed: %s', type(exc).__name__)
 
 
-def _turn_view(turn: ConversationTurn, resumable: bool) -> dict:
+def _turn_view(turn: ConversationTurn, resumable: bool, outputs: list[dict] | None = None) -> dict:
     """The user-facing fields of one archived turn; never tool output or run details."""
     reply = turn.messages[-1].content if len(turn.messages) > 1 and turn.messages[-1].role is MessageRole.ASSISTANT else None
-    return {'turn_id': turn.turn_id, 'task_id': turn.task_id,
+    view = {'turn_id': turn.turn_id, 'task_id': turn.task_id,
             'status': turn.status.value if turn.status is not None else None,
             'question_id': turn.question_id, 'resumable': resumable,
             'created_at': turn.created_at.isoformat(),
             'finished_at': turn.finished_at.isoformat() if turn.finished_at else None,
             'user': turn.messages[0].content, 'reply': reply}
+    if outputs:
+        view['outputs'] = [dict(item) for item in outputs if isinstance(item, dict)]
+    return view
+
+
+def _sandbox_server_info(servers) -> tuple[str | None, tuple[str, ...]]:
+    """Extract the sandbox MCP server's workspace and denied paths, if configured at startup."""
+    for server in servers or ():
+        args = list(getattr(server, 'args', ()) or ())
+        if 'app.tools.sandbox.server' in args:
+            ws = None
+            denied = []
+            for idx, arg in enumerate(args):
+                if arg == '--workspace' and idx + 1 < len(args):
+                    ws = args[idx + 1]
+                elif arg == '--deny' and idx + 1 < len(args):
+                    denied.append(args[idx + 1])
+            return ws, tuple(denied)
+    return None, ()
 
 
 def _check_limit(limit) -> None:
@@ -192,6 +212,8 @@ class RagAgentService:
         instructions_trust=None,
         blocked_task_ttl_seconds: float | None = None,
         clock=time.monotonic,
+        sandbox_enabled: bool | None = None,
+        analysis_sandbox_factory=None,
     ) -> None:
         self.streaming = streaming
         self.model = model
@@ -242,6 +264,12 @@ class RagAgentService:
             write_root=config.mcp_filesystem_write_root or None,
             tavily_api_key=config.tavily_api_key,
         )
+        sbx_ws, sbx_deny = _sandbox_server_info(self._mcp_servers)
+        self._sandbox_enabled = (sbx_ws is not None) if sandbox_enabled is None else bool(sandbox_enabled)
+        self._sandbox_workspace = sbx_ws
+        self._sandbox_denied = sbx_deny
+        self._analysis_sandbox_factory = analysis_sandbox_factory
+        self._analysis_image_available: bool | None = None
         # Choosing the working directory (workspace-001, D-074): workspace_servers(root, writable)
         # gives one run's tool servers for a checked directory; None keeps the fixed mcp_servers.
         if workspace_servers is not None and not callable(workspace_servers):
@@ -945,6 +973,7 @@ class RagAgentService:
         workspace = options.get('workspace') or self._default_workspace
         run_hooks, audit = await self._run_hooks(key, conversation, hooks, workspace=workspace)
         local_tools: list = []
+        analysis_tool = None
         if conversation.archive:
             local_tools.append(ContextArchiveTool(conversation.archive, context_manager.tool_result_chars))
             if options.get('memory'):
@@ -961,6 +990,15 @@ class RagAgentService:
                     self, user_id=user_id, persona_id=active_persona_id,
                     exclude_session=session_id, max_chars=context_manager.tool_result_chars,
                 ).tools())
+            if self._sandbox_enabled:
+                analysis_tool = await self._make_analysis_tool(
+                    workspace=options.get('workspace') or self._sandbox_workspace or self._default_workspace,
+                    archive=conversation.archive,
+                    task_id=task.task_id,
+                    max_chars=context_manager.tool_result_chars,
+                )
+                if analysis_tool is not None:
+                    local_tools.append(analysis_tool)
         async with self._role_models(cache_key, run_hooks) as models:
             model = models.main
             def _on_user_mcp_unavailable(server_name: str, error_type: str) -> None:
@@ -986,6 +1024,8 @@ class RagAgentService:
                     explorer=self._member_role(models, 'explorer', conversation),
                     output_contract=output_contract,
                 )
+                if analysis_tool is not None and analysis_tool.outputs:
+                    result = replace(result, outputs=tuple(analysis_tool.outputs))
                 if key in self._spent_tokens:
                     self._spent_tokens[key] += _total_tokens(result.usage)
                 # Retain the result before resource cleanup or durable completion can fail.
@@ -994,6 +1034,8 @@ class RagAgentService:
                     archived.pop('citations', None)
                 if not archived.get('citation_problems'):
                     archived.pop('citation_problems', None)
+                if not archived.get('outputs'):
+                    archived.pop('outputs', None)
                 self._pending_outcomes[outcome_key] = (TurnStatus(result.status.value), result.content, archived)
                 if result.status is TaskStatus.BLOCKED:
                     self._tasks[(key, task.task_id)] = runtime
@@ -1226,6 +1268,48 @@ class RagAgentService:
 
         return await asyncio.to_thread(read)
 
+    async def _make_analysis_tool(self, *, workspace: str | None, archive, task_id: str, max_chars: int):
+        """Construct AnalysisTool when the data-analysis image is available (cached once per service)."""
+        if not workspace:
+            return None
+        from app.tools.analysis_tool import ANALYSIS_IMAGE, AnalysisTool
+        from app.tools.sandbox.executor import DockerSandbox, SandboxError
+        denied = (*self._closed_folders(), *self._sandbox_denied)
+        if self._permission_rules is not None:
+            denied = (*denied, *self._permission_rules.deny_paths_for(workspace))
+        try:
+            if self._analysis_sandbox_factory is not None:
+                sandbox = self._analysis_sandbox_factory(workspace, denied=denied)
+            else:
+                sandbox = DockerSandbox(workspace, denied=denied)
+        except SandboxError as exc:
+            logger.warning('Analysis sandbox setup failed: %s', type(exc).__name__)
+            return None
+        if self._analysis_image_available is None:
+            self._analysis_image_available = await asyncio.to_thread(sandbox.image_available, ANALYSIS_IMAGE)
+        if not self._analysis_image_available:
+            return None
+        return AnalysisTool(sandbox, archive, task_id, max_chars=max_chars, clock=self._clock)
+
+    async def read_output(self, session_id: str, ref: str, *, user_id: str | None = None) -> tuple[bytes, dict] | None:
+        """Read one archived analysis output belonging to this user and session; None if unavailable."""
+        self._validate_identity(user_id)
+        if (not isinstance(session_id, str) or not session_id.strip()
+                or not isinstance(ref, str) or not ref.strip()
+                or not self._memory_directory):
+            return None
+        root, label = self._archive_root(user_id), self._archive_label(user_id, session_id)
+
+        def read() -> tuple[bytes, dict] | None:
+            try:
+                if not ConversationArchive.exists(root, label):
+                    return None
+                return ConversationArchive(root, label).read_bytes(ref)
+            except (KeyError, ValueError, OSError):
+                return None
+
+        return await asyncio.to_thread(read)
+
     async def session_turns(self, session_id: str, *, user_id: str | None = None, limit: int = 20) -> list[dict]:
         """The latest turns of one session, oldest first; an unknown session has none (D-045)."""
         self._validate_identity(user_id)
@@ -1235,12 +1319,28 @@ class RagAgentService:
         key = self._session_key(user_id, session_id)
         if self._memory_directory:
             root, label = self._archive_root(user_id), self._archive_label(user_id, session_id)
-            if not await asyncio.to_thread(ConversationArchive.exists, root, label):
-                return []
-            turns = await asyncio.to_thread(ConversationArchive(root, label).load_turns, limit)
-        else:
-            conversation = self._conversations.get(key)
-            turns = conversation.retrieve_turns(limit) if conversation is not None else []
+
+            def load():
+                if not ConversationArchive.exists(root, label):
+                    return []
+                archive = ConversationArchive(root, label)
+                turns = archive.load_turns(limit)
+                pairs = []
+                for turn in turns:
+                    outputs = []
+                    try:
+                        res = archive.read_turn_result(turn.turn_id)
+                        if isinstance(res, dict) and isinstance(res.get('outputs'), list):
+                            outputs = res['outputs']
+                    except (KeyError, ValueError, OSError):
+                        outputs = []
+                    pairs.append((turn, outputs))
+                return pairs
+
+            pairs = await asyncio.to_thread(load)
+            return [_turn_view(turn, self._resumable(key, turn), outputs=outputs) for turn, outputs in pairs]
+        conversation = self._conversations.get(key)
+        turns = conversation.retrieve_turns(limit) if conversation is not None else []
         return [_turn_view(turn, self._resumable(key, turn)) for turn in turns]
 
     async def task_traces(self, session_id: str, task_id: str, *, user_id: str | None = None) -> list[dict]:

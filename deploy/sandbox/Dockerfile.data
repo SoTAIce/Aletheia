@@ -1,0 +1,24 @@
+# Aletheia data-analysis sandbox (docs/data_analysis_plan.md, decision D-112).
+# Build: docker build -t aletheia-sandbox:py313-data -f deploy/sandbox/Dockerfile.data deploy/sandbox
+# Confirm pinned package versions with the user before building; building requires network access.
+# Runtime limits (network, memory, user, ...) are set by app/tools/sandbox/executor.py.
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    MPLBACKEND=Agg \
+    MPLCONFIGDIR=/tmp/mpl
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-noto-cjk \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install pytest==8.3.4 numpy==2.3.1 pandas==2.3.0 matplotlib==3.10.3 \
+    && useradd --uid 1000 --create-home --shell /usr/sbin/nologin sandbox \
+    && mkdir /work && chown sandbox:sandbox /work
+
+USER 1000:1000
+WORKDIR /work
+CMD ["python", "--version"]

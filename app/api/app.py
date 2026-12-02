@@ -16,10 +16,11 @@ import re
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -31,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 MAX_MESSAGE_CHARS = 20000
 _ID = re.compile(r'[A-Za-z0-9._:-]{1,128}')
+_OUTPUT_REF = re.compile(r'[A-Za-z0-9._:-]{1,200}')
 _STATUS_CODES = {404: 'not_found', 405: 'method_not_allowed'}
 STATIC = Path(__file__).with_name('static')
 # The page loads only its own script and stylesheet and talks only to this origin (D-047).
@@ -409,6 +411,23 @@ def create_app(service, *, user_id: str, access_token: str = '', memory=None, wr
     async def turns(session_id: str, limit: int = 20):
         _check_id('session_id', session_id)
         return {'turns': await call(service.session_turns(session_id, user_id=user_id, limit=limit))}
+
+    @app.get('/api/sessions/{session_id}/outputs/{ref}', dependencies=guarded)
+    async def session_output(session_id: str, ref: str):
+        """Download one analysis output artifact belonging to this session (D-112)."""
+        _check_id('session_id', session_id)
+        if not isinstance(ref, str) or not _OUTPUT_REF.fullmatch(ref):
+            raise ApiError(400, 'invalid_input', '文件引用格式不对。')
+        found = await call(service.read_output(session_id, ref, user_id=user_id))
+        if found is None:
+            raise ApiError(404, 'not_found', '找不到这个文件。')
+        data, meta = found
+        media_type = meta.get('media_type') or 'application/octet-stream'
+        name = str(meta.get('name') or 'output')
+        headers = {'Content-Disposition': f"attachment; filename*=UTF-8''{quote(name, safe='')}"}
+        if media_type == 'image/svg+xml':
+            headers['Content-Security-Policy'] = 'sandbox'
+        return Response(content=data, media_type=media_type, headers=headers)
 
     @app.get('/api/sessions/{session_id}/tasks/{task_id}/trace', dependencies=guarded)
     async def trace(session_id: str, task_id: str):

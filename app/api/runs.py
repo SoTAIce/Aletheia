@@ -123,6 +123,12 @@ def terminal_event(result) -> tuple[str, dict]:
         citation_problems = getattr(result, 'citation_problems', ()) or ()
         if citation_problems:
             event['citation_problems'] = list(citation_problems)
+        outputs = getattr(result, 'outputs', ()) or ()
+        if outputs:
+            event['outputs'] = [
+                {'ref': item['ref'], 'name': item['name'], 'media_type': item['media_type'], 'size': item['size']}
+                for item in outputs if isinstance(item, dict)
+            ]
         return 'completed', event
     if result.status is TaskStatus.BLOCKED:
         return 'blocked', {'type': 'blocked', 'task_id': result.task_id, 'question': result.content}

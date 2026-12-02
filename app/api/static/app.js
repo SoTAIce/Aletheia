@@ -1415,7 +1415,159 @@ function turnBlock(text, iso, index, turnId) {
   return box;
 }
 
-// turn: {status, reply, finished_at}; extra: {message, usage, trace, citations, citationProblems}
+// ---- analysis outputs (D-112) ---------------------------------------------------------
+
+function formatBytes(size) {
+  const n = typeof size === 'number' && size >= 0 ? size : 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1048576) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  return `${(n / 1048576).toFixed(1)} MB`;
+}
+
+function parseCsvPreview(text, maxRows = 20) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i += 1; }
+        else inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && text[i + 1] === '\n') i += 1;
+      row.push(field);
+      field = '';
+      if (row.some((cell) => cell !== '')) rows.push(row);
+      row = [];
+      if (rows.length >= maxRows) return rows;
+    } else {
+      field += ch;
+    }
+  }
+  if (field !== '' || row.length) {
+    row.push(field);
+    if (row.some((cell) => cell !== '')) rows.push(row);
+  }
+  return rows.slice(0, maxRows);
+}
+
+async function fetchOutputResponse(sessionId, ref) {
+  const path = `/api/sessions/${encodeURIComponent(sessionId)}/outputs/${encodeURIComponent(ref)}`;
+  const response = await api(path, {stream: true});
+  if (!response.ok) throw new ApiError(response.status, 'http_error', '读取文件失败。');
+  return response;
+}
+
+function renderOutputs(outputs, sessionId) {
+  const box = el('div', 'outputs-box');
+  for (const item of outputs) {
+    if (!item || typeof item.ref !== 'string') continue;
+    const name = typeof item.name === 'string' && item.name ? item.name : 'output';
+    const mediaType = typeof item.media_type === 'string' ? item.media_type : '';
+    const card = el('div', 'output-item');
+    const head = el('div', 'output-head');
+    const info = el('div', 'output-info');
+    info.append(el('span', 'output-name', name), el('span', 'output-meta', formatBytes(item.size)));
+    const download = el('button', 'mini-btn', '下载');
+    download.type = 'button';
+    download.addEventListener('click', async () => {
+      download.disabled = true;
+      try {
+        const response = await fetchOutputResponse(sessionId, item.ref);
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (e) {
+        if (e.status !== 401) toast('下载失败。');
+      } finally {
+        download.disabled = false;
+      }
+    });
+    head.append(info, download);
+    card.append(head);
+
+    if (mediaType === 'image/png' || mediaType === 'image/svg+xml') {
+      const preview = el('div', 'output-preview');
+      preview.append(el('p', 'muted', '正在加载图片…'));
+      card.append(preview);
+      fetchOutputResponse(sessionId, item.ref)
+        .then((res) => res.blob())
+        .then((blob) => new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('read_failed'));
+          reader.readAsDataURL(blob);
+        }))
+        .then((dataUrl) => {
+          const img = document.createElement('img');
+          img.className = 'output-img';
+          img.alt = name;
+          img.addEventListener('error', () => {
+            preview.replaceChildren(el('p', 'muted', '图片加载失败'));
+          });
+          img.src = dataUrl;
+          preview.replaceChildren(img);
+        })
+        .catch(() => {
+          preview.replaceChildren(el('p', 'muted', '图片加载失败'));
+        });
+    } else if (mediaType === 'text/csv') {
+      const preview = el('div', 'output-preview');
+      preview.append(el('p', 'muted', '正在加载表格…'));
+      card.append(preview);
+      fetchOutputResponse(sessionId, item.ref)
+        .then((res) => res.text())
+        .then((text) => {
+          const rows = parseCsvPreview(text, 20);
+          if (!rows.length) {
+            preview.replaceChildren(el('p', 'muted', '表格为空'));
+            return;
+          }
+          const wrap = el('div', 'output-table-wrap');
+          const table = el('table', 'output-table');
+          const thead = el('thead');
+          const headRow = el('tr');
+          for (const cell of rows[0]) headRow.append(el('th', '', cell));
+          thead.append(headRow);
+          table.append(thead);
+          if (rows.length > 1) {
+            const tbody = el('tbody');
+            for (const cols of rows.slice(1)) {
+              const tr = el('tr');
+              for (const cell of cols) tr.append(el('td', '', cell));
+              tbody.append(tr);
+            }
+            table.append(tbody);
+          }
+          wrap.append(table);
+          preview.replaceChildren(wrap);
+        })
+        .catch(() => {
+          preview.replaceChildren(el('p', 'muted', '表格加载失败'));
+        });
+    }
+    box.append(card);
+  }
+  return box;
+}
+
+// turn: {status, reply, finished_at, outputs}; extra: {message, usage, trace, citations, citationProblems, outputs}
 function agentPart(turn, extra = {}) {
   const part = el('div', 'agent-part');
   part.append(speaker('Aletheia', 'agent', turn.finished_at, turn.status));
@@ -1472,6 +1624,10 @@ function agentPart(turn, extra = {}) {
   if (turn.status === 'completed' && citationProblems.length) {
     const bad = citationProblems.map((n) => `[${n}]`).join('、');
     part.append(el('p', 'note cite-warning', `提示：答案里的引用 ${bad} 不在本次检索结果里（只核对了编号是否存在）`));
+  }
+  const outputs = Array.isArray(extra.outputs) ? extra.outputs : (Array.isArray(turn.outputs) ? turn.outputs : []);
+  if (turn.status === 'completed' && outputs.length && state.session) {
+    part.append(renderOutputs(outputs, state.session));
   }
   const usage = extra.usage;
   if (turn.status === 'completed' || (usage && usage.model_calls)) {
@@ -1858,7 +2014,8 @@ class LiveView {
     const turn = {status: event.type, reply: event.content || event.question || '', finished_at: new Date().toISOString(),
                   task_id: event.task_id};
     this.part.replaceWith(agentPart(turn, {message: event.message, usage: event.usage, trace,
-                                           citations: event.citations, citationProblems: event.citation_problems}));
+                                           citations: event.citations, citationProblems: event.citation_problems,
+                                           outputs: event.outputs}));
     if (event.type === 'blocked') { state.waiting = {task_id: event.task_id, question: event.question}; updateComposer(); }
     scrollToEnd();
     notifyRun(event.type, this.runId);

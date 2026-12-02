@@ -124,6 +124,10 @@ class RunLimits:
         from app.agent.tool_loading import DEFER_THRESHOLD, MAX_LOADED_TOOLS, MAX_VOLATILE_CHARS
         from app.services.memory_compression.llm_compressor import DEFAULT_MAX_OUTPUT_TOKENS
         from app.services.summary_scheduler import SummaryScheduler
+        from app.tools.analysis_tool import (
+            ANALYSIS_IMAGE, ANALYSIS_MEMORY, ANALYSIS_TIMEOUT_SECONDS,
+            MAX_FILE_BYTES, MAX_FILES, MAX_SESSION_OUTPUT_BYTES, MAX_TOTAL_BYTES, OUTPUT_TYPES,
+        )
         summary_params = inspect.signature(SummaryScheduler.__init__).parameters
         summary_timeout = summary_params['timeout_seconds'].default
         summary_attempts = summary_params['max_attempts'].default
@@ -165,6 +169,13 @@ class RunLimits:
             ('历史搜索', '单次扫描上限（会话 / 轮次）', f'{SESSION_SEARCH_MAX_SESSIONS} / {SESSION_SEARCH_MAX_TURNS}'),
             ('历史搜索', '返回条数上限（网页 / 工具）', f'{SESSION_SEARCH_WEB_LIMIT} / {SESSION_SEARCH_TOOL_LIMIT}'),
             ('历史搜索', '每条摘录 / 读一轮字符上限', f'{SESSION_SEARCH_SNIPPET_CHARS} / {SESSION_SEARCH_TURN_CHARS} 字符'),
+            ('数据分析', '数据分析镜像',
+             f'{ANALYSIS_IMAGE}（构建：docker build -t {ANALYSIS_IMAGE} -f deploy/sandbox/Dockerfile.data deploy/sandbox）'),
+            ('数据分析', '单次运行上限（时限 / 内存）', f'{ANALYSIS_TIMEOUT_SECONDS} 秒 / {ANALYSIS_MEMORY}'),
+            ('数据分析', '单次输出上限（文件数 / 单个 / 合计）',
+             f'{MAX_FILES} 个 / {MAX_FILE_BYTES // (1024 * 1024)} MB / {MAX_TOTAL_BYTES // (1024 * 1024)} MB'),
+            ('数据分析', '单个会话输出总量上限', f'{MAX_SESSION_OUTPUT_BYTES // (1024 * 1024)} MB'),
+            ('数据分析', '允许的输出类型', '、'.join(sorted(OUTPUT_TYPES))),
         ]
         return rows
 
