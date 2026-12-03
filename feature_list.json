@@ -1988,7 +1988,7 @@
     "baseline": "1093 passed, 2 skipped before test removal"
   },
   "schema_version": 2,
-  "updated_at": "2026-11-20",
+  "updated_at": "2026-12-02",
   "active_feature": "followups-2026-11-20-001",
   "verification_context": {
     "tests_present": true,
@@ -2013,6 +2013,22 @@
       "priority": 2,
       "next_action": "Steps 1-4 done (single 2/2 with sandbox). Remaining sandbox work only if needed: frontend testing in the image.",
       "source": "docs/sandbox_execution_design.md"
+    },
+    {
+      "id": "injection-taint-001",
+      "authorized": false,
+      "priority": 1,
+      "next_action": "Write a plan in docs/ first: track a per-run 'read untrusted content' flag (search_web, retrieve_knowledge, user MCP tools); after it is set, egress calls (search_web query) and external tools ask, and are denied when no one can answer (schedules, batch, non-tty). The flag survives ask_user resume and team members report it up. Open decisions are in report section 1.",
+      "source": "D:/tries/aletheia-scout/2026-12-02.md (scout report, outside the repo)",
+      "added": "2026-12-02, user: 'should be added to the to-implement list'"
+    },
+    {
+      "id": "edit-relaxed-match-001",
+      "authorized": false,
+      "priority": 1,
+      "next_action": "Write a plan in docs/ first: offline replay of edit_file failures in existing traces, then relaxed matching tiers like codex seek_sequence (trailing space, indent with re-indent of new, unicode punctuation), each tier must match exactly once, replace_all exact only; failure message lists closest real lines. Open decisions are in report section 2.",
+      "source": "D:/tries/aletheia-scout/2026-12-02.md (scout report, outside the repo)",
+      "added": "2026-12-02, user: 'should be added to the to-implement list'"
     }
   ],
   "retired_backlog": [
