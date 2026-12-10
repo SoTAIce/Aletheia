@@ -1978,6 +1978,14 @@
       "status": "done",
       "dependencies": [],
       "evidence": "Code implemented by Gemini (Antigravity CLI, gemini-4-neon-medium); Claude found that git diff and hash-object ran .gitattributes filter drivers and fixed it (per-driver -c overrides, --no-filters), plus an env allowlist and literal pathspecs, with tests. init.ps1 2650 passed, 31 skipped; goldens unchanged. Built-in browser check with a temp repo, real filesystem server and a scripted model: change report listed the new and edited files, not the file dirty before the task. Real model use not verified."
+    },
+    {
+      "id": "answer-envelope-001",
+      "name": "Final answers wrapped in JSON",
+      "description": "docs/answer_envelope_plan.md, D-115. Before the single loop accepts a final answer: a one-field JSON object with a text value is unwrapped by the host, a hollow object ({}, {\"oops\":\"\"}) is treated as an empty reply (at most 2 repairs, then the task fails), any other JSON object gets one reminder. Skipped with an output contract or when the goal or constraints mention json.",
+      "status": "done",
+      "dependencies": [],
+      "evidence": "Code implemented by Gemini (Antigravity CLI, gemini-4-neon-medium); its first run stopped on a D-107 test that used JSON final answers, and Claude decided to add 'json' to those three goals plus a counter-test. init.ps1 2682 passed, 31 skipped; goldens unchanged; system prompt unchanged. Real model retest not done."
     }
   ],
   "cleanup_2026_11_04": {
