@@ -250,3 +250,6 @@
     - 重建后看过一张不设字体的图，中文标题和坐标轴文字都正常。
   - 顺手修了一项旧的真实容器测试 `test_mcp_sandbox_server_runs_tests_end_to_end`：它在任务之外直接调用工具，D-080 以后会被“没有安装钩子”拒绝。这项测试平时默认跳过，所以一直没发现。现在套上 `using_hooks(EMPTY)`，和 `tests/test_hooks.py` 的写法一样。只改测试。
   - 结果：`ALETHEIA_DOCKER_TESTS=1` 下 `tests/test_sandbox_docker.py` 和 `tests/test_data_analysis.py` 共 34 个通过，1 个跳过（符号链接，本机账户没权限），没有残留容器。
+- 真实模型验证（2026-12-09，用户同意；临时目录 `D:\tries\aletheia-livetest`，测完已删除；服务商把请求的 `gpt-5.6-luna` 换成了 `gpt-6.2-sol`）：
+  - 给一份 6 行的销售 CSV，让模型按月汇总、画柱状图、输出汇总表：模型先列目录、读文件，再调用一次 `run_analysis`，带回 `monthly_sales.png`（30 KB）和 `monthly_sales.csv`；合计 200、205、220 正确，图里中文标题和坐标轴正常，`--save-outputs` 写到了指定目录，没有残留容器。最终回答只剩 `{"oops":""}`（见回答格式问题）。
+  - 复测（同日，D-115 之后）：回答为正常文字和表格；模型在回答里放了指向 `/tmp/out/...` 的链接，用户打不开，待处理（见 [外壳方案](answer_envelope_plan.md) 实施记录）。

@@ -86,6 +86,8 @@ class RunMeter:
     contract_repairs: int | None = None
     # Permission rule counts (D-094): None when no permission rules were active, else {'denied', 'asked'}.
     permissions: dict | None = None
+    # Final answer JSON envelope counts (D-115): None when none occurred, else {'unwrapped', 'hollow', 'reminded'}.
+    answer_envelopes: dict | None = None
     started: float = field(default_factory=time.monotonic)
 
     def __post_init__(self):
@@ -189,6 +191,13 @@ class RunMeter:
         if asked:
             self.permissions['asked'] += 1
 
+    def record_envelope(self, result: str) -> None:
+        if result not in ('unwrapped', 'hollow', 'reminded'):
+            return
+        if self.answer_envelopes is None:
+            self.answer_envelopes = {'unwrapped': 0, 'hollow': 0, 'reminded': 0}
+        self.answer_envelopes[result] += 1
+
     def tag_calls_since(self, index: int, requested: list[str]) -> None:
         """Mark the calls logged from index on with the tool names the model asked for in
         reply (host-checked names only, loop-trial-001), to see where calls go."""
@@ -240,6 +249,8 @@ class RunMeter:
             usage['contract'] = {'repairs': self.contract_repairs}
         if self.permissions is not None:
             usage['permissions'] = dict(self.permissions)
+        if self.answer_envelopes is not None:
+            usage['answer_envelope'] = dict(self.answer_envelopes)
         return usage
 
     def estimated_cost(self) -> float | None:

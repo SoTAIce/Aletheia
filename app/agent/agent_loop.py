@@ -12,6 +12,7 @@ the answer in resolved_questions.
 """
 
 import json
+import re
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from textwrap import dedent
@@ -70,6 +71,53 @@ def _tool_args_match(text: str, tools) -> str | None:
         if isinstance(props, dict) and keys.issubset(props):
             return tool.name
     return None
+
+
+_ENVELOPE_FENCE_RE = re.compile(r'^```(?:json)?[ \t]*\r?\n(.*?)\r?\n```$', re.DOTALL | re.IGNORECASE)
+
+
+def _has_envelope_content(value) -> bool:
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            if item.strip():
+                return True
+        elif isinstance(item, (int, float)) and not isinstance(item, bool):
+            return True
+        elif isinstance(item, dict):
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return False
+
+
+def _answer_envelope(text: str) -> tuple[str, str | None]:
+    """Classify a final reply (D-115): ('plain', None), ('hollow', None), ('single', inner_text) or ('other', None)."""
+    body = text.strip()
+    match = _ENVELOPE_FENCE_RE.match(body)
+    if match is not None:
+        body = match.group(1).strip()
+    try:
+        parsed = json.loads(body)
+    except (ValueError, RecursionError):
+        return ('plain', None)
+    if not isinstance(parsed, dict):
+        return ('plain', None)
+    if not _has_envelope_content(parsed):
+        return ('hollow', None)
+    if len(parsed) == 1:
+        value = next(iter(parsed.values()))
+        if isinstance(value, str) and value.strip():
+            return ('single', value.strip())
+    return ('other', None)
+
+
+def _expects_json(context: StepExecutionContext) -> bool:
+    """True when active_goal or constraints mention JSON (case-insensitive, D-115)."""
+    if 'json' in (context.active_goal or '').lower():
+        return True
+    return any('json' in (c.content or '').lower() for c in context.constraints)
 
 # Context fields in the order sent: stable ones first, for the provider's prompt cache (D-057).
 # available_tools is left out: the same tools are sent as native tool definitions.
@@ -333,6 +381,16 @@ class AgentLoopRunner:
                               'cited': cited, 'invalid': invalid,
                               'parent_id': current_span()})
 
+    @staticmethod
+    def _envelope_event(result: str) -> None:
+        """Count and trace one answer envelope action (D-115): result kind only."""
+        from app.agent.hooks import current_hooks, current_span
+        meter = current_meter()
+        if meter is not None:
+            meter.record_envelope(result)
+        current_hooks().emit({'type': 'answer_envelope', 'result': result,
+                              'parent_id': current_span()})
+
     def _ledger(self):
         if self._citation_ledger is not None:
             return self._citation_ledger
@@ -398,6 +456,7 @@ class AgentLoopRunner:
         finish_rejected = False
         reminded = False
         tool_args_reminded = False
+        envelope_reminded = False
         citation_repaired = False
         citation_pending = False
         previous_citation_answer = None
@@ -505,6 +564,30 @@ class AgentLoopRunner:
                         messages.append(SystemMessage(
                             f'HOST: your reply looks like the arguments of tool {matched_tool}. '
                             'Call the tool, or reply with the final answer.'))
+                        continue
+                if self._output_contract is None and not _expects_json(context):
+                    env_kind, inner = _answer_envelope(text)
+                    if env_kind == 'hollow':
+                        self._envelope_event('hollow')
+                        if empty_replies >= _REPAIRS:
+                            raise StepFormatError('The model returned no answer', tuple(refs))
+                        empty_replies += 1
+                        self.format_repair_count += 1
+                        messages.append(turn.to_assistant_message())
+                        messages.append(SystemMessage(
+                            'HOST: your reply was an empty JSON object. Reply with the final answer '
+                            'as plain text, not JSON.'))
+                        continue
+                    if env_kind == 'single':
+                        self._envelope_event('unwrapped')
+                        text = inner
+                    elif env_kind == 'other' and not envelope_reminded:
+                        envelope_reminded = True
+                        self._envelope_event('reminded')
+                        self.format_repair_count += 1
+                        messages.append(turn.to_assistant_message())
+                        messages.append(SystemMessage(
+                            'HOST: reply with the final answer as plain text, not wrapped in JSON.'))
                         continue
                 decision = await self._before_finish(context)
                 if not decision.allow:

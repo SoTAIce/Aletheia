@@ -408,7 +408,8 @@ async def test_tool_args_as_answer_does_not_trigger_on_extra_key_or_no_tools_or_
     registry.register(CurrentTimeTool())
     model = _ScriptedModel([ModelTurn('{"timezone":"UTC","note":"x"}')])
     runner = AgentLoopRunner(model, registry, LoopOptions())
-    res = await LoopRun(_memory('extra'), model, registry,
+    # 'json' in the goal keeps D-115 out of this D-107 check
+    res = await LoopRun(_memory('extra json'), model, registry,
                         runner_factory=lambda deps: runner, step_description='extra').run()
     assert res.status is TaskStatus.COMPLETED
     assert res.content == '{"timezone":"UTC","note":"x"}'
@@ -418,7 +419,8 @@ async def test_tool_args_as_answer_does_not_trigger_on_extra_key_or_no_tools_or_
     empty_reg = ToolRegistry()
     model2 = _ScriptedModel([ModelTurn('{"question":"which one?"}')])
     runner2 = AgentLoopRunner(model2, empty_reg, LoopOptions(), allow_ask_user=True)
-    res2 = await LoopRun(_memory('ctrl'), model2, empty_reg,
+    # 'json' in the goal keeps D-115 out of this D-107 check
+    res2 = await LoopRun(_memory('ctrl json'), model2, empty_reg,
                          runner_factory=lambda deps: runner2, step_description='ctrl').run()
     assert res2.status is TaskStatus.COMPLETED
     assert res2.content == '{"question":"which one?"}'
@@ -426,7 +428,8 @@ async def test_tool_args_as_answer_does_not_trigger_on_extra_key_or_no_tools_or_
 
     model3 = _ScriptedModel([ModelTurn('{"items":[]}')])
     runner3 = AgentLoopRunner(model3, empty_reg, LoopOptions(), allow_ask_user=False)
-    res3 = await LoopRun(_memory('todo-only'), model3, empty_reg,
+    # 'json' in the goal keeps D-115 out of this D-107 check
+    res3 = await LoopRun(_memory('todo-only json'), model3, empty_reg,
                          runner_factory=lambda deps: runner3, step_description='todo-only').run()
     assert res3.status is TaskStatus.COMPLETED
     assert res3.content == '{"items":[]}'
