@@ -60,3 +60,6 @@
 ## 8. 实施记录（2026-12-11）
 
 - 改动：`app/tools/analysis_tool.py`（说明加一句）、`tests/test_data_analysis.py`（新增 `test_definition_tells_model_not_to_link_container_paths`）、`docs/data_analysis_plan.md`、`docs/DECISIONS.md`（D-117）、`docs/PROJECT_HANDOVER.md`。
+- 由云端 Claude 实施，提交在 `claude/tmp-out-link-plan` 分支（`1e56891`），云端缺依赖没跑全部测试。
+- 本机核对（2026-12-11，Claude）：改动只有这 6 个文件，都是 LF；`tests/fixtures` 里没有这段说明；在临时工作树里跑全部测试 2695 项通过、32 项跳过（比 `main` 多跳过的是 `tests/test_env_isolation.py`，临时工作树没有 `.env`），新测试通过。随后快进合进 `main`。
+- 没有真实模型验证：模型是否真的不再写 `/tmp/out` 链接，要用户同意后用真实模型复测；仍出现再另写宿主侧方案。
