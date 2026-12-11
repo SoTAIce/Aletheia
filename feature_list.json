@@ -2004,6 +2004,17 @@
         "data-analysis-001"
       ],
       "evidence": "Implemented by a cloud Claude session on branch claude/tmp-out-link-plan (1e56891, based on fb9b416); cloud could not run the full suite. Reviewed locally 2026-12-11: 6 files, LF, no golden covers the description; full pytest in a temp worktree 2695 passed, 32 skipped (extra skip is test_env_isolation, no .env there); new test passes. Fast-forwarded into main. Real model retest not done."
+    },
+    {
+      "id": "injection-taint-001",
+      "name": "Ask before sending data out once a task has read outside content",
+      "description": "docs/injection_taint_plan.md, D-118. Host-decided tool properties (untrusted output: search_web, retrieve_knowledge, attachments read via read_context_artifact, user MCP tools unless listed in trusted; egress: search_web, user MCP tools). A task-level TaintState is set after the first successful untrusted read, kept across ask_user resume and shared with team members. After it, unmatched calls that send data out (egress or external; writes and runs only with AGENT_TAINT_ASK_WRITES) are asked, or refused with a fixed reason when no one can answer. Explicit permission rules win; a separate 'allow sending out for the rest of the task'; AGENT_TAINT_GATE=false turns it off.",
+      "status": "done",
+      "dependencies": [
+        "permission-rules-001",
+        "user-mcp-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-11 (plan section 8 approved as recommended). tests/test_injection_taint.py 31 passed (12 injection cases with a fake model); init.ps1 2727 passed, 31 skipped; goldens unchanged; system prompt unchanged. Kept ApprovalGate on the web path (adds the same check) instead of switching to RuleGate; batch runs no longer ask in the terminal. Committed main 1249a20. Not verified with a real model or in the browser."
     }
   ],
   "cleanup_2026_11_04": {
@@ -2046,7 +2057,8 @@
       "priority": 1,
       "next_action": "Write a plan in docs/ first: track a per-run 'read untrusted content' flag (search_web, retrieve_knowledge, user MCP tools); after it is set, egress calls (search_web query) and external tools ask, and are denied when no one can answer (schedules, batch, non-tty). The flag survives ask_user resume and team members report it up. Open decisions are in report section 1.",
       "source": "D:/tries/aletheia-scout/2026-12-02.md (scout report, outside the repo)",
-      "added": "2026-12-02, user: 'should be added to the to-implement list'"
+      "added": "2026-12-02, user: 'should be added to the to-implement list'",
+      "disposition": "Done 2026-12-11 as feature injection-taint-001 (D-118, main 1249a20)."
     },
     {
       "id": "edit-relaxed-match-001",
