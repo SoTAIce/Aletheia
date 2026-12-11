@@ -1,6 +1,50 @@
-# Current Session Handoff — 2026-11-20
+# Current Session Handoff — 2026-12-10
 
-## 新会话从这里开始（2026-11-20）
+## 新会话从这里开始（2026-12-10）
+
+写给接手的 AI。先按 `AGENTS.md` 的启动流程走（`init.ps1`、读本文件、`feature_list.json`、`progress.md`），本节是当前状态；下面各节是历史记录，不能当作当前指令。
+
+### 现在的状态
+
+- `main`：`4092a64`（D-115 答案外壳）及以前都已推送。之后本地还有两个提交，未推送：`cf36fad`（D-116 评测对比脚本）和一个总交接更新（`docs/PROJECT_HANDOVER.md` 补 D-113～D-116 的验证情况）。推送要用户当轮同意。
+- `handoff` 分支：本次更新（本文件、`feature_list.json` 加 `bench-compare-001`、`progress.md` 加一条）已提交，未推送。
+- 没有进行中的实施。`active_feature` 仍是 `followups-2026-11-20-001`（三阶段收尾计划，`progress.md` 同名一节）；计划里的项目已全部处理或改成暂缓、只列出，后来的工作都是用户逐项点的。要不要把它标完成，问用户。
+- 最近一次 `init.ps1`（2026-12-09，`cf36fad` 的代码）：2695 passed、31 skipped。
+
+### 不要动的东西
+
+- 用户自己的未提交差异：改过的 `docs/DOCUMENT_INDEX.md`、删掉的 `scripts/benchmark_conversation_memory.py`，未跟踪的 `docs/agent_design_review.md`、`docs/agent_feature_ideas.md`、`docs/modules/`。不提交、不还原、不改。
+- `docs/web_browser_test_plan.md`：Claude 早先建的浏览器测试记录，一直保持未跟踪，没有用户同意不提交。
+- `.env` 不读不改；不改模型默认值、不加依赖、不装东西，除非用户同意。
+
+### 做事的规矩（用户定的）
+
+- 用中文回复，不中英夹杂；路径、命令、代码名、提交号除外。
+- 要改代码的：先在 `docs/` 写方案（改哪些文件、测试、记录、约束，末尾列要用户定的问题），用户确认（常说“按推荐定”）后才实施。实施可以自己做，也可以交给 Gemini（`D:/tools/agy/agy.exe -p "<说明>" --model gemini-4-neon-medium --add-dir "D:/tries/agent"`，后台跑、20 分钟没日志就当卡住；做完让它清理临时文件，自己用 `git status` 核对）。用户点名才派 Codex。
+- 提交、推送、真实模型调用、下载各要用户当轮同意；以前的授权不沿用。
+- 每次改完：`init.ps1` 通过；`tests/fixtures` 不变；`data/`、`output/` 没有新文件；用户的文件不变。仓库文件用 LF。新决策写进 `main` 的 `docs/DECISIONS.md`（下一个空号 D-117），并在 `docs/PROJECT_HANDOVER.md` 加一行。
+- 出错时只报异常类型名，不打印异常原文或密钥（D-033）。
+- 本分支的文件工作区是 CRLF、索引里是 LF；暂存时用 `tr -d '\r' < f | git hash-object -w --no-filters --stdin` 再 `git update-index --cacheinfo 100644,<哈希>,<文件>`。`feature_list.json` 两格缩进，条目键为 `id`、`name`、`description`、`status`、`dependencies`、`evidence`；只能有一个 `in_progress`，且等于 `active_feature`。
+
+### 可以接着做的事（都没开始，等用户挑）
+
+1. **数据分析回答里的 `/tmp/out` 链接**（小）：2026-12-09 真实模型测试里，回答用 markdown 链到容器内 `/tmp/out/...`，用户打不开。建议在 `app/tools/analysis_tool.py:201` 附近的工具说明里加一句“回答里不要链接 `/tmp/out` 的路径，文件会由宿主附在回答下面”，补一项测试。记在 `docs/data_analysis_plan.md` 末尾。
+2. **建议记住门槛偏高**：用户在任务里顺口说的偏好，模型没有调用 `suggest_memory`。要改工具说明，需真实模型复测。记在 `docs/memory_suggestion_plan.md` 末尾。
+3. **中转服务换模型**：请求 `gpt-5.6-luna`，实际由 `gpt-6.2-sol` 回答（D-107 会提示）。D-115 已兜住它把回答包成 JSON 的问题；要不要换服务、设 `AGENT_ACCEPTED_MODELS`，由用户定。见 `docs/model_substitution_plan.md` 末尾。
+4. **Git 工具排除了 `.env.example`**：偏保守，要不要放开由用户定（`docs/git_tools_plan.md`）。
+5. **文档索引**：`docs/DOCUMENT_INDEX.md` 还没收 D-115、D-116 的方案；文件里有用户未提交的改动，用户 2026-12-10 说“先不加”，等用户开口。
+6. **巡查报告转入的待实现**（`progress.md` 同名表，`feature_list.json` 的 `backlog`）：`injection-taint-001`（提示注入的宿主侧防护）、`edit-relaxed-match-001`（`edit_file` 宽容匹配）。都还没写方案，要用户定的问题在 `D:\tries\aletheia-scout\2026-12-02.md`（仓库外）。
+7. **暂缓的**：`team-poc-001`、`loop-delegate-001`、`stage4d-001` 的 4d-4 是否改日常配置和时限，`sandbox-execution` 镜像里的前端测试。不主动做。
+
+### 真实测试的做法（要用户同意才跑）
+
+- CLI：`.venv/Scripts/python.exe -m app.agent "<目标>" --filesystem-root <临时目录> --no-knowledge`；临时目录放仓库外，测完删掉（只删点名的目录，不用通配符）。
+- 本机没有 PostgreSQL。测长期记忆相关功能时，用一个临时脚本把 `open_longterm_memory` 换成 `tests/test_memory_suggestion.py` 里的 `FakeLongTermMemory`（内存替身），不写真实库。
+- 数据分析要 Docker Desktop 开着，镜像 `aletheia-sandbox:py313-data` 已在本机构建。
+- 工作日 9 点有定时巡查任务，报告在 `D:\tries\aletheia-scout\`（仓库外）。
+
+
+## 2026-11-20 时的交接（历史，不是当前状态）
 
 - `main` 最新：`b1662d7`（D-092 补充：搜索报出跳过的链接，修 Windows 联接越界），未推送；之前 `13bea45`（D-092 原地打转），已推送；之前 `b2c503f`（D-091 花费测量）。D-085～D-090 本文件没有逐条写，`progress.md` 有一条补记，功能清单也补了条目（第二阶段 2.1）；详情在 `docs/DECISIONS.md`。
 - 当前任务：用户 2026-11-20 定的**三阶段收尾计划**，全文在 `progress.md` 的同名一节。按第一阶段 → 第二阶段 → 第三阶段的顺序做；第一阶段的 1.1（打转收尾时机、符号链接）已实施（`docs/loop_stall_plan.md` 第 13 节，提交 `b1662d7`，未推送）；1.2（auto 加沙箱的花费测量）已跑完，记在 `docs/cost_measurement_plan.md` 8.5 节，提交 `c5ba369`，未推送。1.3（直连小模型开思考）已跑完，记在 `docs/loop_stall_plan.md` 第 14 节，提交 `c5ba369`，未推送。第一阶段剩下的 1.4（暂缓）、1.5（不做）不用动手，第二阶段 2.1～2.4 已处理（2.1 补记录、2.2 跑了 4d-4 第 1 项、2.3 核对不改、2.4 改暂缓），2.5 只列出；记录在 `progress.md` 第二阶段表里。第三阶段 3.1（结构化输出契约，D-093）已实施，未提交：方案第 8 节按推荐定，由 Gemini（`D:	oolsgygy.exe`，`gemini-4-neon-medium`）实施，Claude 核对并改了两处（方案第 9 节）；没有用真实模型验证。3.2（按规则的权限控制，D-094）已实施，未提交：由 Gemini 实施，Claude 核对并改了三处（方案第 9 节）；没有用真实模型验证。3.3（接入用户自己的 MCP 服务器，D-095）已实施，未提交：由 Gemini 实施，Claude 核对并改了一处（方案第 9 节）；没有用真实模型验证。3.4（项目说明文件，D-096）已实施，未提交：由 Gemini 实施，Claude 核对没有改动；没有用真实模型验证。3.5 已在 `docs/batch_run_plan.md` 第 1 节重排；第一项批处理（D-097）已实施，未提交，没有用真实模型验证。第二项引用核对（D-098，连同检索链测试）也已实施，未提交，没有用真实模型验证。用户插进来的工具按需加载（D-099）也已实施，未提交，没有用真实模型验证。后台摘要（D-100）也已实施，未提交，没有用真实 Ollama 验证（`summarizer` 档案角色暂缓）。定时任务（D-102，连同前置的网页计量和阻塞过期 D-101）也已实施，未提交，没有用真实模型验证。摘要档案角色（D-103，`summarizer`，不回落到 `main`）也已实施，未提交，没有用真实模型验证。随后用本机 Ollama 实测后台摘要，做了摘要质量（D-104），未提交，已用本机 Ollama 复测；复测遗留的两个问题随后由摘要窗口（D-105，`docs/summary_fit_plan.md`）处理，未提交，已用本机 Ollama 复测。本机 Ollama 已装 `qwen3:4b-instruct`，测试时由 Claude 在后台启动过 `ollama serve`，测完已关闭。随后真实端到端测试发现内容不合格的批次会卡住后面，做了 D-106（`docs/summary_stall_plan.md`），未提交；复测时主模型答非所问，随后做了 D-107（`docs/model_substitution_plan.md`，中转服务换模型的认可列表、提示和可选停下），也未提交，已做端到端复测（积压全部摘要完；中转主模型那次答非所问，带模型不一致提示）。下一项只读 Git 工具和变更报告（排序第 5 项）用户 2026-11-25 说“先不做”，等用户指示。工作日 9 点有定时巡查任务，报告在 `D:\tries\aletheia-scout\`。

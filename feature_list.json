@@ -1985,7 +1985,15 @@
       "description": "docs/answer_envelope_plan.md, D-115. Before the single loop accepts a final answer: a one-field JSON object with a text value is unwrapped by the host, a hollow object ({}, {\"oops\":\"\"}) is treated as an empty reply (at most 2 repairs, then the task fails), any other JSON object gets one reminder. Skipped with an output contract or when the goal or constraints mention json.",
       "status": "done",
       "dependencies": [],
-      "evidence": "Code implemented by Gemini (Antigravity CLI, gemini-4-neon-medium); its first run stopped on a D-107 test that used JSON final answers, and Claude decided to add 'json' to those three goals plus a counter-test. init.ps1 2682 passed, 31 skipped; goldens unchanged; system prompt unchanged. Real model retest not done."
+      "evidence": "Code implemented by Gemini (Antigravity CLI, gemini-4-neon-medium); its first run stopped on a D-107 test that used JSON final answers, and Claude decided to add 'json' to those three goals plus a counter-test. init.ps1 2682 passed, 31 skipped; goldens unchanged; system prompt unchanged. Real model retest 2026-12-09 (user approved): the git question and the data-analysis answer came back as plain text, one unwrap each. Committed main 4092a64, pushed."
+    },
+    {
+      "id": "bench-compare-001",
+      "name": "Compare two bench reports question by question",
+      "description": "docs/bench_compare_plan.md, D-116. Offline `python -m bench.compare A.json B.json`: pairs rows by (task, mode), paired mean difference with a two-level bootstrap 95% interval, sign-flip permutation test, per-question correlation, wins/losses and a rough sample-size estimate (--target, default 0.10). Headline counts agent-attributable runs only; all runs on a second line. Errors on different splits, warns on holdout and on provider-state mismatch. Reads reports only; no model calls, no new dependencies, run_bench.py unchanged.",
+      "status": "done",
+      "dependencies": [],
+      "evidence": "Implemented by Claude in a separate session, reviewed here. tests/test_bench_compare.py 13 passed; the loop-stall comparison data from plan section 3.6 reproduces +3.3, p=1.00, r=0.84, 4 all-fail, 1 all-pass, about 28 questions (interval -16.7..+23.3, plan updated). Three existing output/ report pairs run by hand, summary in plan section 9.3. init.ps1 2695 passed, 31 skipped. Committed main cf36fad, not pushed. docs/DOCUMENT_INDEX.md not updated (user's uncommitted edits; user said not now)."
     }
   ],
   "cleanup_2026_11_04": {
@@ -1996,7 +2004,7 @@
     "baseline": "1093 passed, 2 skipped before test removal"
   },
   "schema_version": 2,
-  "updated_at": "2026-12-02",
+  "updated_at": "2026-12-10",
   "active_feature": "followups-2026-11-20-001",
   "verification_context": {
     "tests_present": true,

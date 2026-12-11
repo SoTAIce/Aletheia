@@ -63,10 +63,18 @@
 
 ## Session Record
 
+### 2026-12-10 — bench-compare-001：评测对比脚本（D-116）
+
+- 来源：巡查报告 `D:\tries\aletheia-scout\2026-12-06.md` 第 1 节；用户 2026-12-09 定方案第 8 节五条“按推荐定”，由 Claude 在单独会话里实施，本会话核对。方案 `docs/bench_compare_plan.md`（第 9 节实施记录）。
+- 新增 `bench/compare.py`（`python -m bench.compare A.json B.json`）、`tests/test_bench_compare.py`（13 项），改 `bench/README.md`，`docs/DECISIONS.md` 加 D-116。方案原写 D-115，那个编号已给答案外壳，改用 D-116。
+- 验证：13 项测试通过；方案 3.6 节打转对照的数字对上（平均差 +3.3、p=1.00、相关 0.84、全错 4、全过 1、约 28 题），区间实际是 -16.7～+23.3，方案已改；`output/` 三组旧报告手动跑过，摘要在方案 9.3 节；`init.ps1` 2695 passed、31 skipped；没有调用模型。
+- `docs/DOCUMENT_INDEX.md` 没加（用户自己有未提交改动，用户说“先不加”）。
+- 提交：`main` `cf36fad`（代码）及随后一个总交接更新提交，未推送。
+
 ### 2026-12-09 — answer-envelope-001：最终回答的 JSON 外壳（D-115）
 
 - 起因是同日真实模型验证里 `gpt-6.2-sol` 把回答包成 JSON、三次答案丢失。方案 `docs/answer_envelope_plan.md` 第 9 节七条按推荐定。
-- 由 Gemini 实施；第一轮因一项 D-107 测试与新行为冲突停下，Claude 决定只在三个子用例目标里加 `json` 并加对照测试。`init.ps1` 2682 passed、31 skipped；黄金对照文件不变。真实模型复测（同日，用户同意）：Git 问答和数据分析的回答都恢复成正常文字，各拆开 1 次；另发现数据分析回答里会链接容器内 `/tmp/out` 路径，待处理。未提交。
+- 由 Gemini 实施；第一轮因一项 D-107 测试与新行为冲突停下，Claude 决定只在三个子用例目标里加 `json` 并加对照测试。`init.ps1` 2682 passed、31 skipped；黄金对照文件不变。真实模型复测（同日，用户同意）：Git 问答和数据分析的回答都恢复成正常文字，各拆开 1 次；另发现数据分析回答里会链接容器内 `/tmp/out` 路径，待处理。已提交 `4092a64`（交接 `4716f44`），2026-12-10 已推送。
 
 ### 2026-12-09 — D-109～D-114 真实模型验证
 
