@@ -1994,6 +1994,16 @@
       "status": "done",
       "dependencies": [],
       "evidence": "Implemented by Claude in a separate session, reviewed here. tests/test_bench_compare.py 13 passed; the loop-stall comparison data from plan section 3.6 reproduces +3.3, p=1.00, r=0.84, 4 all-fail, 1 all-pass, about 28 questions (interval -16.7..+23.3, plan updated). Three existing output/ report pairs run by hand, summary in plan section 9.3. init.ps1 2695 passed, 31 skipped. Committed main cf36fad, not pushed. docs/DOCUMENT_INDEX.md not updated (user's uncommitted edits; user said not now)."
+    },
+    {
+      "id": "analysis-output-link-001",
+      "name": "Analysis answers do not link container paths",
+      "description": "docs/analysis_output_link_plan.md, D-117. The run_analysis description now says the host attaches saved files below the answer, so the answer must not link or mention /tmp/out paths and should refer to files by name. Description only; the host does not rewrite answers.",
+      "status": "done",
+      "dependencies": [
+        "data-analysis-001"
+      ],
+      "evidence": "Implemented by a cloud Claude session on branch claude/tmp-out-link-plan (1e56891, based on fb9b416); cloud could not run the full suite. Reviewed locally 2026-12-11: 6 files, LF, no golden covers the description; full pytest in a temp worktree 2695 passed, 32 skipped (extra skip is test_env_isolation, no .env there); new test passes. Fast-forwarded into main. Real model retest not done."
     }
   ],
   "cleanup_2026_11_04": {
@@ -2004,7 +2014,7 @@
     "baseline": "1093 passed, 2 skipped before test removal"
   },
   "schema_version": 2,
-  "updated_at": "2026-12-10",
+  "updated_at": "2026-12-11",
   "active_feature": "followups-2026-11-20-001",
   "verification_context": {
     "tests_present": true,

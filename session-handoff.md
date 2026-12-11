@@ -1,4 +1,4 @@
-# Current Session Handoff — 2026-12-10
+# Current Session Handoff — 2026-12-11
 
 ## 新会话从这里开始（2026-12-10）
 
@@ -6,10 +6,10 @@
 
 ### 现在的状态
 
-- `main`：`4092a64`（D-115 答案外壳）及以前都已推送。之后本地还有两个提交，未推送：`cf36fad`（D-116 评测对比脚本）和一个总交接更新（`docs/PROJECT_HANDOVER.md` 补 D-113～D-116 的验证情况）。推送要用户当轮同意。
-- `handoff` 分支：本次更新（本文件、`feature_list.json` 加 `bench-compare-001`、`progress.md` 加一条）已提交，未推送。
+- `main`：`fb9b416`（D-116 评测对比和总交接更新）及以前都已推送。之后快进合入了云端做的 `1e56891`（D-117，分支 `claude/tmp-out-link-plan`），又加了一个补核对记录的提交；这两个是否已推送以 `git status -sb` 为准，推送要用户当轮同意。
+- `handoff` 分支：2026-12-11 加了 `analysis-output-link-001` 和对应进度记录；是否已推送以 `git status -sb` 为准。
 - 没有进行中的实施。`active_feature` 仍是 `followups-2026-11-20-001`（三阶段收尾计划，`progress.md` 同名一节）；计划里的项目已全部处理或改成暂缓、只列出，后来的工作都是用户逐项点的。要不要把它标完成，问用户。
-- 最近一次 `init.ps1`（2026-12-09，`cf36fad` 的代码）：2695 passed、31 skipped。
+- 云端环境（只能读写 GitHub 仓库）：交接文件用 `git fetch origin handoff` 和 `git show origin/handoff:<文件>` 读；`init.ps1` 跑不了，改用 `PYTHONDONTWRITEBYTECODE=1 python -B -m pytest -q -p no:cacheprovider`；改动放新分支，由本机核对后合并。
 
 ### 不要动的东西
 
@@ -22,13 +22,13 @@
 - 用中文回复，不中英夹杂；路径、命令、代码名、提交号除外。
 - 要改代码的：先在 `docs/` 写方案（改哪些文件、测试、记录、约束，末尾列要用户定的问题），用户确认（常说“按推荐定”）后才实施。实施可以自己做，也可以交给 Gemini（`D:/tools/agy/agy.exe -p "<说明>" --model gemini-4-neon-medium --add-dir "D:/tries/agent"`，后台跑、20 分钟没日志就当卡住；做完让它清理临时文件，自己用 `git status` 核对）。用户点名才派 Codex。
 - 提交、推送、真实模型调用、下载各要用户当轮同意；以前的授权不沿用。
-- 每次改完：`init.ps1` 通过；`tests/fixtures` 不变；`data/`、`output/` 没有新文件；用户的文件不变。仓库文件用 LF。新决策写进 `main` 的 `docs/DECISIONS.md`（下一个空号 D-117），并在 `docs/PROJECT_HANDOVER.md` 加一行。
+- 每次改完：`init.ps1` 通过；`tests/fixtures` 不变；`data/`、`output/` 没有新文件；用户的文件不变。仓库文件用 LF。新决策写进 `main` 的 `docs/DECISIONS.md`（下一个空号 D-118），并在 `docs/PROJECT_HANDOVER.md` 加一行。
 - 出错时只报异常类型名，不打印异常原文或密钥（D-033）。
 - 本分支的文件工作区是 CRLF、索引里是 LF；暂存时用 `tr -d '\r' < f | git hash-object -w --no-filters --stdin` 再 `git update-index --cacheinfo 100644,<哈希>,<文件>`。`feature_list.json` 两格缩进，条目键为 `id`、`name`、`description`、`status`、`dependencies`、`evidence`；只能有一个 `in_progress`，且等于 `active_feature`。
 
 ### 可以接着做的事（都没开始，等用户挑）
 
-1. **数据分析回答里的 `/tmp/out` 链接**（小）：2026-12-09 真实模型测试里，回答用 markdown 链到容器内 `/tmp/out/...`，用户打不开。建议在 `app/tools/analysis_tool.py:201` 附近的工具说明里加一句“回答里不要链接 `/tmp/out` 的路径，文件会由宿主附在回答下面”，补一项测试。记在 `docs/data_analysis_plan.md` 末尾。
+1. ~~数据分析回答里的 `/tmp/out` 链接~~：2026-12-11 已做（D-117，只改工具说明）。剩下的是用户同意后用真实模型复测，看回答里还有没有 `/tmp/out`；仍有再另写宿主侧方案。
 2. **建议记住门槛偏高**：用户在任务里顺口说的偏好，模型没有调用 `suggest_memory`。要改工具说明，需真实模型复测。记在 `docs/memory_suggestion_plan.md` 末尾。
 3. **中转服务换模型**：请求 `gpt-5.6-luna`，实际由 `gpt-6.2-sol` 回答（D-107 会提示）。D-115 已兜住它把回答包成 JSON 的问题；要不要换服务、设 `AGENT_ACCEPTED_MODELS`，由用户定。见 `docs/model_substitution_plan.md` 末尾。
 4. **Git 工具排除了 `.env.example`**：偏保守，要不要放开由用户定（`docs/git_tools_plan.md`）。

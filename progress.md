@@ -63,6 +63,13 @@
 
 ## Session Record
 
+### 2026-12-11 — analysis-output-link-001：数据分析回答不链接容器路径（D-117）
+
+- 交接“可以接着做的事”第 1 项。由云端 Claude 写方案 `docs/analysis_output_link_plan.md`（用户对第 7 节三条“按推荐定”）并实施，推到 `claude/tmp-out-link-plan` 分支（`1e56891`，基于 `fb9b416`）。
+- 改动：`run_analysis` 说明加一句（回答里不要链接或提到 `/tmp/out`，按文件名称呼，宿主负责附文件）、一项说明测试，D-117 和总交接各一行。
+- 本机核对：范围只有 6 个文件；临时工作树里全部测试 2695 passed、32 skipped（多跳过的 `test_env_isolation` 是因为没有 `.env`）；随后快进合进 `main`，并在方案末尾补了核对记录。
+- 没有真实模型验证，模型是否不再写链接待复测。
+
 ### 2026-12-10 — bench-compare-001：评测对比脚本（D-116）
 
 - 来源：巡查报告 `D:\tries\aletheia-scout\2026-12-06.md` 第 1 节；用户 2026-12-09 定方案第 8 节五条“按推荐定”，由 Claude 在单独会话里实施，本会话核对。方案 `docs/bench_compare_plan.md`（第 9 节实施记录）。
