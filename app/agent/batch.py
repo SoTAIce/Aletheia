@@ -367,6 +367,7 @@ def _service_args(args) -> argparse.Namespace:
         confirm_mcp=getattr(args, 'confirm_mcp', False),
         max_executions=getattr(args, 'max_executions', 16),
         user_id=None,
+        unattended=True,          # no terminal questions during a batch (D-118)
     )
 
 

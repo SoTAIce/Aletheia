@@ -155,6 +155,11 @@ def terminal_event(result) -> tuple[str, dict]:
     return 'failed', event
 
 
+def _taint_gate_on() -> bool:
+    from app.config import config
+    return bool(config.agent_taint_gate)
+
+
 class RunManager:
     """Owns every run of one service: limits, idempotency, cancellation and shutdown."""
 
@@ -294,8 +299,9 @@ class RunManager:
                 choices['hooks'] = HookSet(gates=[RuleGate(
                     rules if rules is not None else PermissionRules(()),
                     asker=asker, default_ask_tools=self._approval_tools, ask_external=has_user_mcp)])
-            elif self._approval_tools:
-                # Side-effect tools wait for the person on the page (D-061).
+            elif self._approval_tools or _taint_gate_on():
+                # Side-effect tools wait for the person on the page (D-061); with an empty list the
+                # gate still asks about sending data out after outside content (D-118).
                 from app.agent.hooks import HookSet
                 from app.api.approvals import ApprovalGate
                 choices['hooks'] = HookSet(gates=[ApprovalGate(run, self._approval_tools, self._approval_wait)])

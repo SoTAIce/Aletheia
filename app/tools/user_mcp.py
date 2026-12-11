@@ -48,7 +48,7 @@ DEFAULT_CONFIRM_PATH = PROJECT_ROOT / 'data' / 'mcp_confirmed.json'
 _SERVER_NAME_RE = re.compile(r'^[a-z][a-z0-9_]{0,19}$')
 _PREFIXED_TOOL_NAME_RE = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
 _SERVER_KEYS = frozenset({
-    'command', 'args', 'env', 'cwd', 'timeout_seconds', 'tools', 'enabled', 'effects',
+    'command', 'args', 'env', 'cwd', 'timeout_seconds', 'tools', 'enabled', 'effects', 'trusted',
 })
 
 
@@ -67,6 +67,7 @@ class UserMcpServer:
     tools: tuple[str, ...] | None = None        # None: accept up to MAX_TOOLS_PER_SERVER
     enabled: bool = True
     effects: tuple[tuple[str, str], ...] = ()   # sorted (tool_name, 'read' | 'external')
+    trusted: tuple[str, ...] = ()               # raw tool names whose output is trusted and stays local (D-118)
 
     def effect_for(self, tool_name: str) -> str:
         """Configured effect for a raw tool name; anything not declared 'read' is 'external'."""
@@ -74,6 +75,11 @@ class UserMcpServer:
             if name == tool_name:
                 return 'read' if effect == 'read' else 'external'
         return 'external'
+
+    def is_trusted(self, tool_name: str) -> bool:
+        """True when the user declared this raw tool trusted (D-118); anything else is untrusted
+        and counts as sending data out."""
+        return tool_name in self.trusted
 
     def effects_dict(self) -> dict[str, str]:
         return dict(self.effects)
@@ -90,6 +96,8 @@ class UserMcpServer:
             'effects': dict(self.effects),
             'timeout_seconds': self.timeout_seconds,
         }
+        if self.trusted:            # only when set, so existing confirmations stay valid (D-118)
+            payload['trusted'] = sorted(self.trusted)
         canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
         return hashlib.sha256(canonical.encode('utf-8')).hexdigest()
 
@@ -262,6 +270,17 @@ def _parse_effects(raw: Any, *, name: str) -> tuple[tuple[str, str], ...]:
     return tuple(items)
 
 
+def _parse_trusted(raw: Any, *, name: str) -> tuple[str, ...]:
+    if not isinstance(raw, list):
+        raise UserMcpError(f'用户服务 {name} 的 trusted 必须是工具名列表')
+    cleaned: list[str] = []
+    for item in raw:
+        if not isinstance(item, str) or not item.strip() or item != item.strip():
+            raise UserMcpError(f'用户服务 {name} 的 trusted 只能包含非空工具名')
+        cleaned.append(item)
+    return tuple(sorted(dict.fromkeys(cleaned)))
+
+
 def parse_user_mcp(
     data: dict,
     *,
@@ -312,6 +331,7 @@ def parse_user_mcp(
             )
         tools = _parse_tools(body['tools'], name=name) if 'tools' in body else None
         effects = _parse_effects(body['effects'], name=name) if 'effects' in body else ()
+        trusted = _parse_trusted(body['trusted'], name=name) if 'trusted' in body else ()
         servers.append(UserMcpServer(
             name=name,
             command=command,
@@ -322,6 +342,7 @@ def parse_user_mcp(
             tools=tools,
             enabled=enabled,
             effects=effects,
+            trusted=trusted,
         ))
     return UserMcpConfig(servers=tuple(servers), source=source)
 
@@ -479,6 +500,7 @@ def format_user_mcp_config(
             f'  环境变量名：{", ".join(server.env) if server.env else "（无）"}',
             f'  工具清单：{tools_text}',
             f'  属性表：{effects_text}',
+            f'  可信工具：{", ".join(server.trusted) if server.trusted else "（无，输出都按外部内容）"}',
         ]
         if probed and server.name in probed:
             info = probed[server.name]

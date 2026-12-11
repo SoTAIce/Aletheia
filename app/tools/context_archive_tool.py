@@ -110,6 +110,16 @@ class ContextArchiveTool:
             pos += len(chunk)
         return ''.join(parts)
 
+    async def _is_upload(self, ref: str) -> bool:
+        """True for a file the user attached (D-118): its text was written by someone else."""
+        if ref.startswith('turn:'):
+            return False
+        try:
+            info = await asyncio.to_thread(self._archive.artifact_info, ref)
+        except (ValueError, KeyError, OSError):
+            return False
+        return isinstance(info, dict) and info.get('kind') == 'upload'
+
     async def invoke(self, arguments):
         if not isinstance(arguments,dict) or set(arguments)-{'ref','offset','limit','pattern','context'}:
             return ToolOutput(False,'',error='Expected ref and optional offset/limit/pattern/context')
@@ -129,7 +139,7 @@ class ContextArchiveTool:
                 full_text=await asyncio.to_thread(self._read_all_text,ref)
             except (ValueError,KeyError,OSError) as exc:
                 return ToolOutput(False,'',error=f'Artifact unavailable: {type(exc).__name__}')
-            return ToolOutput(True,_search_lines(full_text,pattern,context,limit))
+            return ToolOutput(True,_search_lines(full_text,pattern,context,limit),untrusted=await self._is_upload(ref))
         try:
             if ref.startswith('turn:'):
                 turn=await asyncio.to_thread(self._archive.read_turn,ref[5:])
@@ -141,4 +151,4 @@ class ContextArchiveTool:
             return ToolOutput(False,'',error=f'Artifact unavailable: {type(exc).__name__}')
         if len(content)>limit:
             content=content[:limit]+f'\n[more text follows; continue with offset={offset+limit}]'
-        return ToolOutput(True,content)
+        return ToolOutput(True,content,untrusted=await self._is_upload(ref))

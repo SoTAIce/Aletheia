@@ -27,5 +27,6 @@ async def register_user_mcp_tools(
             server_name=server.name,
             effect=server.effect_for(tool.name),
             timeout_seconds=server.timeout_seconds,
+            trusted=server.is_trusted(tool.name),     # D-118
         ))
     return len(selected.accepted)

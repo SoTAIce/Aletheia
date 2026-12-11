@@ -250,7 +250,20 @@ def purpose_lines(usage) -> list[str]:
     if auxiliary:
         lines.append('其他调用（不计入预算）：' + '；'.join(_purpose_part(name, counts, 'calls')
                                                 for name, counts in auxiliary.items()))
+    line = taint_line(usage)
+    if line:
+        lines.append(line)
     return lines
+
+
+def taint_line(usage) -> str | None:
+    """One line when the task read outside content (D-118); the source is a host tool name."""
+    taint = usage.get('taint') if isinstance(usage, dict) else None
+    if not isinstance(taint, dict):
+        return None
+    source = taint.get('source') if isinstance(taint.get('source'), str) else '未知'
+    return (f'本任务读过外部内容（来自 {source}），之后对外发送数据问了 {int(taint.get("asked") or 0)} 次、'
+            f'拒绝 {int(taint.get("denied") or 0)} 次')
 
 
 def outside_line() -> str | None:
@@ -914,8 +927,11 @@ async def open_cli_service(args, stack: AsyncExitStack) -> CliSession | int:
         except UserMcpError as exc:
             print(f'UserMcpError: {exc}')
             return 2
+    # An interactive terminal can answer; a batch run never asks (D-097, D-118). With the outside
+    # content mark on, the terminal can be asked even without rules or user MCP servers.
     asker = (TerminalAsker(_terminal_reader, config.web_approval_timeout_seconds)
-             if (permission_rules or user_mcp_servers) and sys.stdin.isatty() else None)
+             if ((permission_rules or user_mcp_servers or config.agent_taint_gate)
+                 and sys.stdin.isatty() and not getattr(args, 'unattended', False)) else None)
     startup_deny = (*policy.closed_folders(),
                     *(permission_rules.deny_paths_for(filesystem_root, write_root) if permission_rules else ()))
     from app.services.project_instructions import InstructionsTrust

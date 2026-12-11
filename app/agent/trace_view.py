@@ -15,7 +15,8 @@ KINDS = ('task', 'route', 'plan', 'step', 'member', 'model', 'tool', 'todo', 'st
 _MODEL_ATTRS = ('message_count', 'tool_count', 'callable_tools', 'provider_calls', 'prompt_tokens',
                 'completion_tokens', 'cached_tokens', 'tool_calls', 'response_model', 'host_estimate',
                 'provider_ratio', 'provider_state', 'profile', 'denied_by', 'error')
-_TOOL_ATTRS = ('call_id', 'side_effect', 'args_summary', 'success', 'chars', 'denied_by', 'rule', 'error')
+_TOOL_ATTRS = ('call_id', 'side_effect', 'args_summary', 'success', 'chars', 'denied_by', 'rule', 'error',
+               'untrusted_output')     # D-118
 _TASK_ATTRS = ('failure_kind', 'model_calls', 'total_tokens', 'cached_prompt_tokens', 'error')
 _STEP_ATTRS = ('outcome', 'runner', 'step_id')
 _LABELS = ('index', 'revision', 'member')
@@ -317,6 +318,8 @@ def _line(span: dict) -> str:
     if kind == 'tool':
         if span['status'] == 'ok' and attrs.get('chars') is not None:
             parts.append(f"{attrs['chars']:,} 字符")
+        if attrs.get('untrusted_output') is True:
+            parts.append('外部内容')     # D-118
         parts.extend(_scalar_args(attrs.get('args_summary')))
     if kind == 'step' and attrs.get('runner'):
         parts.append(f"执行方式 {attrs['runner']}")

@@ -144,12 +144,19 @@ class TerminalAsker:
         self._lock = asyncio.Lock()
         self._allow_all = False
 
-    async def ask(self, event: dict, *, rule: int | None = None) -> Decision:
-        if self._allow_all:
+    async def ask(self, event: dict, *, rule: int | None = None, reason: str | None = None,
+                  source: str | None = None) -> Decision:
+        from app.agent.tool_trust import TAINTED
+        # A call asked because the task read outside content (D-118) is not covered by an earlier
+        # 'a'; its own 'a' covers only sending data out, for the rest of the task.
+        tainted = reason == TAINTED
+        if self._allow_all and not tainted:
             return ALLOW
         async with self._lock:
-            if self._allow_all:
+            if self._allow_all and not tainted:
                 return ALLOW
+            if tainted:
+                self._write(_clip(f'本任务读过外部内容（来自 {source}），这次调用会把参数发到本机以外：'))
             for line in format_approval_lines(event, rule=rule):
                 self._write(line)
             started = time.monotonic()
@@ -157,7 +164,8 @@ class TerminalAsker:
             suffix = f' (permission rule {rule})' if rule is not None else ''
             try:
                 answer = await self._reader.read_line(
-                    '允许执行吗？输入 y 允许，a 本任务都允许，其他拒绝：',
+                    ('允许发送吗？输入 y 允许，a 本任务都允许对外发送，其他拒绝：' if tainted
+                     else '允许执行吗？输入 y 允许，a 本任务都允许，其他拒绝：'),
                     timeout=self.wait_seconds,
                 )
             except TimeoutError:
@@ -172,6 +180,8 @@ class TerminalAsker:
                 extend_deadlines((time.monotonic() - started) - self.wait_seconds)
 
             choice = answer.strip().lower()
+            if choice == 'a' and tainted:
+                return Decision(True, scope='all')
             if choice == 'a':
                 self._allow_all = True
                 return ALLOW

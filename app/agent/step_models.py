@@ -48,6 +48,9 @@ class ToolDefinition:
     # read, write, run or external; None leaves it to app.agent.tool_effects (D-087). Host-only:
     # it is never sent to the provider.
     effect: str | None = None
+    # Host-only, never sent (D-118): None leaves them to app.agent.tool_trust.
+    untrusted_output: bool | None = None     # its output may carry someone else's text
+    egress: bool | None = None               # its arguments are sent off this machine
 
 
 class ToolsShownOnly(tuple):
@@ -126,6 +129,8 @@ class ToolOutput:
     content: str
     source_refs: tuple[str, ...] = ()
     error: str | None = None
+    # Host-only (D-118): this output carries someone else's text (an attachment); never sent.
+    untrusted: bool = False
 
 @dataclass(frozen = True, slots = True)
 class ToolResult:

@@ -14,9 +14,9 @@ from app.tools.tool_registry import ToolRegistry
 
 def test_shared_models_and_protocol_annotations():
     output = ToolOutput(True, 'result')
-    assert output.source_refs == () and output.error is None
+    assert output.source_refs == () and output.error is None and output.untrusted is False
     assert {field.name for field in fields(output)} == {
-        'success', 'content', 'source_refs', 'error'
+        'success', 'content', 'source_refs', 'error', 'untrusted'     # untrusted: host-only (D-118)
     }
     call = ToolCall('call', 'read', {})
     turn = ModelTurn(tool_calls=(call,))

@@ -15,6 +15,8 @@ cwd = "D:/tools/notes-mcp"                # 可选，绝对路径；省略时使
 timeout_seconds = 30                      # 可选，单次调用等待上限（1～300 秒）
 tools = ["search_notes", "create_note"]   # 可选，只接这几个工具；省略时最多接 30 个
 enabled = true                            # 可选，默认 true
+trusted = []                              # 可选，列出的工具算“输出可信、不往外发”；不写的工具读到的内容按外部内容，
+                                          # 任务用过后，再调用会往外发数据的工具要先确认（D-118）
 
 [servers.notes.effects]
 search_notes = "read"                     # 不写的工具一律当 external

@@ -9,6 +9,7 @@ import time
 from uuid import uuid4
 
 from app.agent.hooks import ALLOW, BEFORE_TOOL, Decision, extend_deadlines
+from app.agent.tool_trust import TAINTED
 
 DECISIONS = frozenset({'allow', 'deny', 'allow_all'})
 
@@ -25,11 +26,15 @@ class WebAsker:
         self._lock = asyncio.Lock()
         self._allow_all = False
 
-    async def ask(self, event: dict, *, rule: int | None = None) -> Decision:
-        if self._allow_all:
+    async def ask(self, event: dict, *, rule: int | None = None, reason: str | None = None,
+                  source: str | None = None) -> Decision:
+        # A call asked because the task read outside content (D-118) is not covered by an earlier
+        # 'allow all'; its own 'allow all' covers only sending data out, for the rest of the task.
+        tainted = reason == TAINTED
+        if self._allow_all and not tainted:
             return ALLOW
         async with self._lock:
-            if self._allow_all:
+            if self._allow_all and not tainted:
                 return ALLOW
             approval_id = uuid4().hex
             future = asyncio.get_running_loop().create_future()
@@ -39,6 +44,9 @@ class WebAsker:
                        'args_preview': event.get('args_preview', {}), 'timeout_seconds': self.wait_seconds}
             if rule is not None:
                 payload['rule'] = rule
+            if tainted:
+                payload['reason'] = TAINTED
+                payload['source'] = source if isinstance(source, str) else 'unknown'
             self._run.add(payload)
             # Move the deadlines out by the longest wait first, so a step deadline cannot fire
             # while the person decides; afterwards take back the part of it that was not used.
@@ -54,6 +62,8 @@ class WebAsker:
                     future.cancel()
                 extend_deadlines((time.monotonic() - started) - self.wait_seconds)
             self._run.add({'type': 'approval_resolved', 'approval_id': approval_id, 'decision': decision})
+            if decision == 'allow_all' and tainted:
+                return Decision(True, scope='all')
             if decision == 'allow_all':
                 self._allow_all = True
             if decision in ('allow', 'allow_all'):
@@ -67,7 +77,11 @@ class WebAsker:
 class DenyAsker:
     """Immediately deny any tool call that asks for user confirmation (unattended runs, D-102)."""
 
-    async def ask(self, event: dict, *, rule: int | None = None) -> Decision:
+    async def ask(self, event: dict, *, rule: int | None = None, reason: str | None = None,
+                  source: str | None = None) -> Decision:
+        if reason == TAINTED:
+            return Decision.deny('scheduled run cannot ask the user for confirmation; this task has read '
+                                 f'external content (from {source}) and this call would send data out')
         suffix = f' (permission rule {rule})' if rule is not None else ''
         return Decision.deny(f'scheduled run cannot ask the user for confirmation{suffix}', rule=rule)
 
@@ -83,14 +97,27 @@ class ApprovalGate:
     name = 'approval'
     events = frozenset({BEFORE_TOOL})
 
-    def __init__(self, run, tools: frozenset[str], wait_seconds: float) -> None:
-        if not tools:
-            raise ValueError('approval needs at least one tool')
+    def __init__(self, run, tools: frozenset[str], wait_seconds: float, *, taint=None,
+                 taint_ask_writes: bool = False) -> None:
+        # An empty list asks about nothing but calls sending data out after outside content (D-118).
         self._tools = frozenset(tools)
+        self._taint = taint                        # the task's TaintState (D-118), or None
+        self._taint_ask_writes = bool(taint_ask_writes)
         self._asker = WebAsker(run, wait_seconds)
         self.timeout_seconds = self._asker.wait_seconds + 5  # the HookSet's own limit for this gate
 
+    def use_taint(self, taint, *, ask_writes: bool = False) -> None:
+        """Give the gate the task's mark when the caller could not know the task (D-118)."""
+        if self._taint is None and taint is not None:
+            self._taint = taint
+            self._taint_ask_writes = bool(ask_writes)
+
     async def check(self, event: dict) -> Decision:
+        if self._taint is not None and self._taint.needs_ask(event, ask_writes=self._taint_ask_writes):
+            from app.agent.permission_rules import ask_for_taint
+            return await ask_for_taint(self._taint, event, self._asker)       # D-118
+        if not self._tools:
+            return ALLOW
         # The listed tools, and any tool whose effect is not known (D-087): it may act outside the workspace.
         if event.get('tool') not in self._tools and event.get('effect') != 'external':
             return ALLOW

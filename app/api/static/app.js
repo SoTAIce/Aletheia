@@ -1793,6 +1793,13 @@ function agentPart(turn, extra = {}) {
         stat.title = `输入令牌 ${usage.prompt_tokens.toLocaleString('zh-CN')}，其中 ${cached.toLocaleString('zh-CN')} 命中服务商缓存`;
         foot.append(stat);
       }
+      // D-118: shown only when the task read outside content.
+      if (usage.taint && typeof usage.taint === 'object') {
+        const t = usage.taint;
+        const stat = el('span', 'stat', '读过外部内容');
+        stat.title = `来自 ${String(t.source || '未知')}；之后对外发送数据问了 ${Number(t.asked) || 0} 次、拒绝 ${Number(t.denied) || 0} 次`;
+        foot.append(stat);
+      }
     }
     if (turn.status === 'completed') foot.append(copyButton(() => turn.reply || '', '复制回复'));
     part.append(foot);
@@ -2092,8 +2099,9 @@ class LiveView {
         const card = this.approvals.get(event.approval_id);
         if (card) {
           card.classList.add('answered');
-          card.querySelector('.approval-actions').replaceChildren(
-            el('span', 'approval-result', APPROVAL_RESULTS[event.decision] || event.decision));
+          const label = card.dataset.tainted && event.decision === 'allow_all'
+            ? '已允许（本任务都允许对外发送）' : APPROVAL_RESULTS[event.decision] || event.decision;
+          card.querySelector('.approval-actions').replaceChildren(el('span', 'approval-result', label));
         }
         this.say('正在执行');
         break;
@@ -2115,13 +2123,17 @@ class LiveView {
 
   askApproval(event) {
     const card = el('div', 'approval');
-    const title = event.rule ? `规则 ${event.rule} 要求确认` : '这一步要执行有副作用的操作，需要你确认';
+    // D-118: asked because the task read outside content; the source is a host tool name.
+    const tainted = event.reason === 'tainted';
+    if (tainted) card.dataset.tainted = 'true';
+    const title = tainted ? `本任务读过外部内容（来自 ${String(event.source || '未知')}），这次调用会把参数发到本机以外，需要你确认`
+      : event.rule ? `规则 ${event.rule} 要求确认` : '这一步要执行有副作用的操作，需要你确认';
     card.append(el('div', 'approval-title', title),
                 el('div', 'approval-what', approvalText(event)));
     appendApprovalPreview(card, event);
     const actions = el('div', 'approval-actions');
     const choices = [['allow', '允许', 'pill pill-sm'], ['deny', '拒绝', 'ghost-btn'],
-                     ['allow_all', '本次运行都允许', 'link-btn']];
+                     ['allow_all', tainted ? '本任务都允许对外发送' : '本次运行都允许', 'link-btn']];
     for (const [decision, label, cls] of choices) {
       const button = el('button', cls, label);
       button.type = 'button';

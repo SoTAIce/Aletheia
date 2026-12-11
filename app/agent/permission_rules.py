@@ -16,6 +16,7 @@ from typing import Any
 from app.agent.hooks import ALLOW, BEFORE_TOOL, Decision
 from app.agent.run_meter import current_meter
 from app.agent.tool_effects import EFFECTS
+from app.agent.tool_trust import TAINTED, tainted_reason
 
 ACTIONS = ('allow', 'ask', 'deny')
 MAX_RULES = 200
@@ -289,6 +290,34 @@ def _path_prefix_matches(call_parts: tuple[str, ...], rule_parts: tuple[str, ...
     return call_parts[:len(rule_parts)] == rule_parts
 
 
+async def ask_for_taint(taint, event: dict, asker) -> Decision:
+    """Ask about a call that sends data out after the task read outside content (D-118).
+
+    No asker: deny with a fixed reason for the model. 'Allow for the rest of the task' sets the
+    task's own flag, separate from any asker-wide 'allow all'.
+    """
+    meter = current_meter()
+    if meter is not None:
+        meter.attach_taint(taint)
+    if asker is None:
+        taint.denied += 1
+        if meter is not None:
+            meter.record_permission(denied=True)
+        return Decision.deny(tainted_reason(taint))
+    taint.asked += 1
+    if meter is not None:
+        meter.record_permission(asked=True)
+    decision = await asker.ask(event, rule=None, reason=TAINTED, source=taint.source)
+    if decision.allow:
+        if decision.scope == 'all':
+            taint.allowed_rest = True
+        return ALLOW
+    taint.denied += 1
+    if meter is not None:
+        meter.record_permission(denied=True)
+    return decision
+
+
 class RuleGate:
     """A before_tool gate that enforces PermissionRules for one run (D-094)."""
 
@@ -304,8 +333,12 @@ class RuleGate:
         default_ask_tools: frozenset[str] = frozenset(),
         ask_external: bool = False,
         case_insensitive: bool | None = None,
+        taint=None,
+        taint_ask_writes: bool = False,
     ) -> None:
         self._rules = rules
+        self._taint = taint                        # the task's TaintState (D-118), or None
+        self._taint_ask_writes = bool(taint_ask_writes)
         self._workspace = str(workspace) if workspace else None
         self._asker = asker
         self._default_ask_tools = frozenset(default_ask_tools)
@@ -315,6 +348,12 @@ class RuleGate:
         wait = getattr(asker, 'wait_seconds', None)
         if isinstance(wait, (int, float)) and not isinstance(wait, bool) and wait > 0:
             self.timeout_seconds = float(wait) + 5
+
+    def use_taint(self, taint, *, ask_writes: bool = False) -> None:
+        """Give the gate the task's mark when the caller could not know the task (D-118)."""
+        if self._taint is None and taint is not None:
+            self._taint = taint
+            self._taint_ask_writes = bool(ask_writes)
 
     def use_workspace(self, workspace) -> None:
         """Set the task's working directory when the caller could not know it (the web run)."""
@@ -400,6 +439,11 @@ class RuleGate:
         if matched:
             self._record_allowed(matched)
             return ALLOW
+
+        # No rule matched, and the task has read outside content: calls that send data out are
+        # asked (or denied with no one to ask) before the usual default (D-118).
+        if self._taint is not None and self._taint.needs_ask(event, ask_writes=self._taint_ask_writes):
+            return await ask_for_taint(self._taint, event, self._asker)
 
         # No rule matched: fall back to default (web asks for default_ask_tools + external;
         # ask_external also asks for external tools even when default_ask_tools is empty, D-095).

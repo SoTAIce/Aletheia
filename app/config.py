@@ -121,6 +121,11 @@ class Settings(BaseSettings):
     # optional token allowance per conversation (empty means no limit).
     hooks_audit: bool = True
     conversation_max_tokens: int | None = Field(default=None, gt=0)
+    # After a task reads outside content (web search, knowledge base, attachments, user MCP tools),
+    # calls that send data out are asked first, or denied with no one to ask (D-118). Writes and
+    # runs are asked too only with AGENT_TAINT_ASK_WRITES.
+    agent_taint_gate: bool = True
+    agent_taint_ask_writes: bool = False
 
     # Web backend (D-046): local only by default; a token is required unless explicitly waived.
     web_host: str = "127.0.0.1"

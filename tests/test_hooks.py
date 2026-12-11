@@ -313,6 +313,7 @@ async def test_service_without_hook_configuration_installs_hooks(tmp_path, monke
     from app.agent.hooks import EMPTY, installed_hooks
     monkeypatch.setattr(config, 'hooks_audit', False)
     monkeypatch.setattr(config, 'conversation_max_tokens', None)
+    monkeypatch.setattr(config, 'agent_taint_gate', False)   # on, it installs a gate (tests/test_injection_taint.py)
     seen = []
     async def generate(messages, tools):
         seen.append(installed_hooks())

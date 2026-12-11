@@ -57,6 +57,7 @@ class Decision:
     allow: bool
     reason: str | None = None        # host-authored; shown to the model or the user when denied
     rule: int | None = None          # 1-based permission rule number when denied by a rule (D-094)
+    scope: str | None = None         # 'all': the user allowed the rest of the task (D-118)
 
     @classmethod
     def deny(cls, reason: str, *, rule: int | None = None) -> 'Decision':
@@ -415,6 +416,7 @@ class HookedTool:
         if not hooks.observers and not hooks.gates:
             return await self._tool.invoke(arguments)
         from app.agent.tool_effects import effect_of, has_side_effect
+        from app.agent.tool_trust import egress_of, untrusted_output_of
         name = self.definition.name
         effect = effect_of(self.definition)     # D-087
         base = {'tool': name, 'call_id': current_call_id(), 'side_effect': has_side_effect(effect),
@@ -423,6 +425,7 @@ class HookedTool:
         hooks.emit({'type': BEFORE_TOOL, **base, 'args_summary': summarize_arguments(arguments)})
         # Gate-then-invoke relies on sequential tool calls; recheck gates if calls ever run in parallel.
         decision, denied_by = await hooks.gate({'type': BEFORE_TOOL, **base,
+                                                'egress': egress_of(self.definition),     # D-118
                                                 'args_summary': summarize_arguments(arguments),
                                                 'args_preview': preview_arguments(name, arguments)})
         if not decision.allow:
@@ -441,9 +444,13 @@ class HookedTool:
             raise
         success = getattr(output, 'success', None)
         content = getattr(output, 'content', '')
-        hooks.emit({'type': AFTER_TOOL, **base, 'success': success is True,
-                    'chars': len(content) if isinstance(content, str) else 0,
-                    'seconds': round(time.monotonic() - started, 3)})
+        done = {'type': AFTER_TOOL, **base, 'success': success is True,
+                'chars': len(content) if isinstance(content, str) else 0,
+                'seconds': round(time.monotonic() - started, 3)}
+        # D-118: a host-made flag only, never the output itself.
+        if success is True and (untrusted_output_of(self.definition) or getattr(output, 'untrusted', False) is True):
+            done['untrusted_output'] = True
+        hooks.emit(done)
         return output
 
 

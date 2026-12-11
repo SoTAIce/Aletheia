@@ -297,6 +297,7 @@ class RagAgentService:
         self._team_options = team_options or (DelegationOptions() if execution_mode == 'team' else None)
         self._routes: dict[tuple[object, str], object] = {}   # task -> ModeChoice made at its start (D-026)
         self._task_options: dict[tuple[object, str], dict] = {}   # task -> run options chosen at its start (D-051)
+        self._taints: dict[tuple[object, str], object] = {}      # task -> TaintState (D-118)
         self._mcp_servers = tuple(mcp_servers) if mcp_servers is not None else local_mcp_servers(
             filesystem_root=config.mcp_filesystem_root or None,
             write_root=config.mcp_filesystem_write_root or None,
@@ -454,24 +455,35 @@ class RagAgentService:
                                          archive=conversation.archive)
         return RoleModel(model, manager)
 
-    async def _run_hooks(self, key, conversation, extra=None, *, workspace=None):
+    async def _run_hooks(self, key, conversation, extra=None, *, workspace=None, taint=None):
         """This run's hooks: the service's (or the caller's), the permission rule gate (D-094),
         the request's own (extra, e.g. the web page's approval gate, D-061), plus the audit log
-        and the conversation token cap when configured (D-060). Returns (hooks, audit or None)."""
+        and the conversation token cap when configured (D-060). With the task's mark for outside
+        content (taint, D-118) a gate that can ask always runs, and the mark watches tool results.
+        Returns (hooks, audit or None)."""
         from app.agent.builtin_hooks import AuditHook, ConversationTokenCap
         from app.agent.hooks import EMPTY, HookSet, installed_hooks
         from app.agent.permission_rules import RuleGate
         hooks = self._hooks if self._hooks is not None else installed_hooks() or EMPTY
         extra_gates = extra.gates if extra is not None else ()
+        ask_writes = config.agent_taint_ask_writes
+        taint_gate = None
         for gate in extra_gates:
             if isinstance(gate, RuleGate):
                 gate.use_workspace(workspace)      # the request's gate learns the task's directory
+            if taint is not None and taint_gate is None and callable(getattr(gate, 'use_taint', None)):
+                gate.use_taint(taint, ask_writes=ask_writes)     # the request's gate asks its own person
+                taint_gate = gate
         has_user_mcp = bool(self._user_mcp_servers)
-        if (self._permission_rules or has_user_mcp) and not any(isinstance(g, RuleGate) for g in extra_gates):
+        needs_rule_gate = self._permission_rules or has_user_mcp or (taint is not None and taint_gate is None)
+        if needs_rule_gate and not any(isinstance(g, RuleGate) for g in extra_gates):
             from app.agent.permission_rules import PermissionRules
             rules = self._permission_rules if self._permission_rules is not None else PermissionRules(())
-            rule_gate = RuleGate(rules, workspace=workspace, asker=self._asker, ask_external=has_user_mcp)
+            rule_gate = RuleGate(rules, workspace=workspace, asker=self._asker, ask_external=has_user_mcp,
+                                 taint=taint if taint_gate is None else None, taint_ask_writes=ask_writes)
             hooks = HookSet(hooks.observers, (*hooks.gates, rule_gate), gate_timeout=hooks.gate_timeout)
+        if taint is not None:
+            hooks = hooks.with_observers(taint)
         if extra is not None:
             hooks = HookSet((*hooks.observers, *extra.observers), (*hooks.gates, *extra.gates),
                             gate_timeout=hooks.gate_timeout)
@@ -695,6 +707,7 @@ class RagAgentService:
         self._tasks.pop((key, task_id), None)
         self._routes.pop((key, task_id), None)
         self._task_options.pop((key, task_id), None)
+        self._taints.pop((key, task_id), None)
         self._blocked_at.pop((key, task_id), None)
 
     def _expire_blocked(self) -> None:
@@ -1011,7 +1024,11 @@ class RagAgentService:
         """Open the models and tools, run the task through the assembler and record its outcome."""
         cache_key = self._prompt_cache_key(self._archive_label(user_id, session_id))
         workspace = options.get('workspace') or self._default_workspace
-        run_hooks, audit = await self._run_hooks(key, conversation, hooks, workspace=workspace)
+        taint = None
+        if config.agent_taint_gate:      # D-118: kept with the task, so a resumed task keeps its mark
+            from app.agent.tool_trust import TaintState
+            taint = self._taints.setdefault((key, task.task_id), TaintState())
+        run_hooks, audit = await self._run_hooks(key, conversation, hooks, workspace=workspace, taint=taint)
         local_tools: list = []
         analysis_tool = None
         suggestion_tool = None

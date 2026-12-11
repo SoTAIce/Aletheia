@@ -88,6 +88,8 @@ class RunMeter:
     permissions: dict | None = None
     # Final answer JSON envelope counts (D-115): None when none occurred, else {'unwrapped', 'hollow', 'reminded'}.
     answer_envelopes: dict | None = None
+    # D-118: the task's mark for having read outside content (app.agent.tool_trust.TaintState).
+    taint_state: object | None = None
     started: float = field(default_factory=time.monotonic)
 
     def __post_init__(self):
@@ -191,6 +193,10 @@ class RunMeter:
         if asked:
             self.permissions['asked'] += 1
 
+    def attach_taint(self, state) -> None:
+        """Report this task's mark in the usage once it is set (D-118)."""
+        self.taint_state = state
+
     def record_envelope(self, result: str) -> None:
         if result not in ('unwrapped', 'hollow', 'reminded'):
             return
@@ -251,6 +257,9 @@ class RunMeter:
             usage['permissions'] = dict(self.permissions)
         if self.answer_envelopes is not None:
             usage['answer_envelope'] = dict(self.answer_envelopes)
+        taint = self.taint_state.usage() if self.taint_state is not None else None
+        if taint is not None:
+            usage['taint'] = taint
         return usage
 
     def estimated_cost(self) -> float | None:

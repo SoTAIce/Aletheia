@@ -78,6 +78,7 @@ class UserMCPToolAdapter:
         server_name: str,
         effect: str,
         timeout_seconds: float,
+        trusted: bool = False,
     ) -> None:
         self._client = client
         self._remote_name = tool.name
@@ -90,6 +91,9 @@ class UserMCPToolAdapter:
             description=raw_desc[:1000],
             input_schema=deepcopy(tool.inputSchema),
             effect='read' if effect == 'read' else 'external',
+            # D-118: untrusted output that may leave this machine, unless the user declared it trusted.
+            untrusted_output=not trusted,
+            egress=not trusted,
         )
 
     @property
