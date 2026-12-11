@@ -613,6 +613,15 @@ def test_app_js_static_constraints_and_syntax():
         assert done.returncode == 0, done.stderr
 
 
+def test_definition_tells_model_not_to_link_container_paths(tmp_path):
+    # D-117: the host attaches saved files itself; links to /tmp/out are dead in the answer.
+    tool = AnalysisTool(_FakeAnalysisSandbox([]), ConversationArchive(tmp_path / 'archive', 'def-session'), 'task-def')
+    text = tool.definition.description
+    assert 'write files to /tmp/out' in text
+    assert 'do not link to or mention /tmp/out paths' in text
+    assert 'refer to files by name only' in text
+
+
 # ---- 8. Opt-in real-container tests (not run unless ALETHEIA_DOCKER_TESTS=1) ----------
 
 

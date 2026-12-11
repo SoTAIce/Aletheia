@@ -1395,3 +1395,11 @@
 - 来源：用户 2026-12-09“先写评测对比方案”，第 8 节五条“按推荐定”（方案里写的是 D-115，那个编号已给了答案外壳，改用 D-116）。由 Claude 实施。
 - 记录：[方案](bench_compare_plan.md) 第 9 节；代码 `bench/compare.py`；测试 `tests/test_bench_compare.py`；用法见 `bench/README.md`。拿方案里打转对照的数据核对过数字；用 `output/` 里三组旧报告手动跑过。
 
+## D-117 2026-12-11 数据分析回答不链接容器内路径
+
+- 起因：2026-12-09 真实模型复测里，数据分析的回答用 Markdown 链到容器内 `/tmp/out/...`，用户打不开；文件本身已由宿主显示和下载。根因是 `run_analysis` 的说明只讲了怎么写文件，没讲回答里不要提这个路径。
+- 决策：只在 `run_analysis` 的工具说明里加一句：宿主会把保存的文件附在回答下方，回答里不要链接或提到 `/tmp/out` 路径，按文件名称呼。不在宿主侧改写或删除回答里的链接（会改最终输出契约，容易误伤正常文字）。
+- 被否方案：宿主侧自动改写、删除链接（见上）；改系统提示（范围过大）。
+- 来源：用户 2026-12-11 回答方案第 7 节，三条“按推荐定”。由 Claude 实施。
+- 记录：[方案](analysis_output_link_plan.md)；代码 `app/tools/analysis_tool.py`；测试 `tests/test_data_analysis.py::test_definition_tells_model_not_to_link_container_paths`。没有真实模型验证，说明能否让模型不再写链接待复测；若仍出现再另写宿主侧方案。
+

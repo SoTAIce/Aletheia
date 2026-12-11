@@ -200,6 +200,8 @@ class AnalysisTool:
             'Run Python data analysis in an isolated sandbox and collect generated charts or tables. '
             'The workspace is mounted read-only; write files to /tmp/out to hand them back '
             '(png, svg, csv, json, txt, md; at most 10 files, 5 MB each, 20 MB total). '
+            'The host attaches saved files below your answer, so do not link to or mention /tmp/out paths '
+            'in the answer; refer to files by name only. '
             'numpy, pandas and matplotlib are available with the Agg backend and a CJK font. '
             'No network, 60 seconds, 1 GB memory. '
             'You cannot see images: print the key numbers you rely on. '
