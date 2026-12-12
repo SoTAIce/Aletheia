@@ -22,7 +22,7 @@
 - 用中文回复，不中英夹杂；路径、命令、代码名、提交号除外。
 - 要改代码的：先在 `docs/` 写方案（改哪些文件、测试、记录、约束，末尾列要用户定的问题），用户确认（常说“按推荐定”）后才实施。实施可以自己做，也可以交给 Gemini（`D:/tools/agy/agy.exe -p "<说明>" --model gemini-4-neon-medium --add-dir "D:/tries/agent"`，后台跑、20 分钟没日志就当卡住；做完让它清理临时文件，自己用 `git status` 核对）。用户点名才派 Codex。
 - 提交、推送、真实模型调用、下载各要用户当轮同意；以前的授权不沿用。
-- 每次改完：`init.ps1` 通过；`tests/fixtures` 不变；`data/`、`output/` 没有新文件；用户的文件不变。仓库文件用 LF。新决策写进 `main` 的 `docs/DECISIONS.md`（下一个空号 D-120），并在 `docs/PROJECT_HANDOVER.md` 加一行。
+- 每次改完：`init.ps1` 通过；`tests/fixtures` 不变；`data/`、`output/` 没有新文件；用户的文件不变。仓库文件用 LF。新决策写进 `main` 的 `docs/DECISIONS.md`（下一个空号 D-121），并在 `docs/PROJECT_HANDOVER.md` 加一行。
 - 出错时只报异常类型名，不打印异常原文或密钥（D-033）。
 - 本分支的文件工作区是 CRLF、索引里是 LF；暂存时用 `tr -d '\r' < f | git hash-object -w --no-filters --stdin` 再 `git update-index --cacheinfo 100644,<哈希>,<文件>`。`feature_list.json` 两格缩进，条目键为 `id`、`name`、`description`、`status`、`dependencies`、`evidence`；只能有一个 `in_progress`，且等于 `active_feature`。
 
@@ -33,7 +33,7 @@
 3. **中转服务换模型**：请求 `gpt-5.6-luna`，实际由 `gpt-6.2-sol` 回答（D-107 会提示）。D-115 已兜住它把回答包成 JSON 的问题，D-119（`main` `751b765`）兜住它把任务上下文原样当答案交回的问题；要不要换服务、设 `AGENT_ACCEPTED_MODELS`，由用户定。见 `docs/model_substitution_plan.md` 末尾。
 4. **Git 工具排除了 `.env.example`**：偏保守，要不要放开由用户定（`docs/git_tools_plan.md`）。
 5. **文档索引**：`docs/DOCUMENT_INDEX.md` 还没收 D-115、D-116 的方案；文件里有用户未提交的改动，用户 2026-12-10 说“先不加”，等用户开口。
-6. **巡查报告转入的待实现**（`progress.md` 同名表，`feature_list.json` 的 `backlog`）：~~`injection-taint-001`~~ 2026-12-11 已做（D-118，`docs/injection_taint_plan.md`，`main` `1249a20`）；2026-12-11 已用真实模型在命令行和网页验证过。还没做的是 `edit-relaxed-match-001`（`edit_file` 宽容匹配），没写方案，要用户定的问题在 `D:\tries\aletheia-scout\2026-12-02.md` 第 2 节（仓库外），要先拿 `output/` 里的轨迹离线回放，适合在本机做。
+6. **巡查报告转入的待实现**（`progress.md` 同名表，`feature_list.json` 的 `backlog`）：~~`injection-taint-001`~~ 2026-12-11 已做（D-118，`docs/injection_taint_plan.md`，`main` `1249a20`）；2026-12-11 已用真实模型在命令行和网页验证过。~~`edit-relaxed-match-001`~~ 2026-12-11 也已做（D-120，`docs/edit_relaxed_match_plan.md`，`main` `c79287d`；现有轨迹没有可回放的数据，改成计数 `usage.edit`），没有真实模型验证。巡查报告转入的待实现已全部做完。
 8. **提示词稳定/易变两段**（用户 2026-12-11 问过）：结论是基本已经这样做了（工具定义和系统提示固定，D-057；按需加载的工具定义放请求末尾，D-099；任务内只在末尾追加，D-056 实测 100% 保留开头）。只剩跨任务：任务上下文以任务编号和目标开头，把同一会话不变的人设、项目说明、历史挪到前面才能让下一个任务也命中；收益被中转服务另加的内容冲淡，用户没要求做，要做先用缓存命中计量统计跨任务命中率再写方案。
 7. **暂缓的**：`team-poc-001`、`loop-delegate-001`、`stage4d-001` 的 4d-4 是否改日常配置和时限，`sandbox-execution` 镜像里的前端测试。不主动做。
 

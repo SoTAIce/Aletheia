@@ -2025,6 +2025,16 @@
         "answer-envelope-001"
       ],
       "evidence": "Implemented by Claude 2026-12-11 (plan section 9 approved as recommended). tests/test_context_echo.py added; related tests 71 passed; init.ps1 2746 passed, 31 skipped; goldens unchanged; system prompt and request unchanged. Committed main 751b765. Not re-tested with a real model (the echo is occasional)."
+    },
+    {
+      "id": "edit-relaxed-match-001",
+      "name": "edit_file tolerates whitespace and punctuation slips, one match per tier",
+      "description": "docs/edit_relaxed_match_plan.md, D-120. When old is not found verbatim, whole lines are tried ignoring trailing whitespace, then indentation (consistent prefix, new shifted, no tab/space conversion), then curly quotes, dashes and special spaces (new written as given). Several matches in a tier are refused without trying wider tiers; replace_all stays exact; partial-line fragments are not relaxed. Relaxed results add a fixed sentence with the tier and line range; not-found errors list up to five closest lines and hint when new already appears. after_tool carries edit_match; usage.edit only after edit_file ran; trace shows the tier.",
+      "status": "done",
+      "dependencies": [
+        "tool-effects-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-11 (plan section 9 approved as recommended). Offline replay was not possible: kept traces predate edit_file and traces hold no argument text, so counting was added instead. tests/test_edit_relaxed_match.py 36 passed; init.ps1 2782 passed, 31 skipped; goldens unchanged; system prompt unchanged; exact-match results unchanged. Committed main c79287d. Not verified with a real model."
     }
   ],
   "cleanup_2026_11_04": {
@@ -2076,7 +2086,8 @@
       "priority": 1,
       "next_action": "Write a plan in docs/ first: offline replay of edit_file failures in existing traces, then relaxed matching tiers like codex seek_sequence (trailing space, indent with re-indent of new, unicode punctuation), each tier must match exactly once, replace_all exact only; failure message lists closest real lines. Open decisions are in report section 2.",
       "source": "D:/tries/aletheia-scout/2026-12-02.md (scout report, outside the repo)",
-      "added": "2026-12-02, user: 'should be added to the to-implement list'"
+      "added": "2026-12-02, user: 'should be added to the to-implement list'",
+      "disposition": "Done 2026-12-11 as feature edit-relaxed-match-001 (D-120, main c79287d)."
     }
   ],
   "retired_backlog": [
