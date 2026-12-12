@@ -2014,7 +2014,17 @@
         "permission-rules-001",
         "user-mcp-001"
       ],
-      "evidence": "Implemented by Claude 2026-12-11 (plan section 8 approved as recommended). tests/test_injection_taint.py 31 passed (12 injection cases with a fake model); init.ps1 2727 passed, 31 skipped; goldens unchanged; system prompt unchanged. Kept ApprovalGate on the web path (adds the same check) instead of switching to RuleGate; batch runs no longer ask in the terminal. Committed main 1249a20. Not verified with a real model or in the browser."
+      "evidence": "Implemented by Claude 2026-12-11 (plan section 8 approved as recommended). tests/test_injection_taint.py 31 passed (12 injection cases with a fake model); init.ps1 2727 passed, 31 skipped; goldens unchanged; system prompt unchanged. Kept ApprovalGate on the web path (adds the same check) instead of switching to RuleGate; batch runs no longer ask in the terminal. Committed main 1249a20. Live check 2026-12-11 (user approved): CLI with no answer refused the second search and the model reported it honestly; web card allow and allow-for-the-rest worked (asked once for three searches). Recorded in plan section 10.3, main 751b765."
+    },
+    {
+      "id": "context-echo-001",
+      "name": "Treat the task context sent back as the final answer as an empty reply",
+      "description": "docs/context_echo_plan.md, D-119. Found in the D-118 live check: the substituted model returned the host's task context JSON as its answer twice and D-115 accepted it. A JSON object reply (optionally in one code block) whose task_id is this task's, or whose active_goal is this goal next to another context field, goes through the empty-reply branch with its own reminder (shared limit of 2, then the task fails); contract repair and citation repair keep their empty-reply handling. Always checked, also with an output contract or a json goal; lead and members alike. Event answer_envelope 'echo', usage answer_envelope.echo only once one happened.",
+      "status": "done",
+      "dependencies": [
+        "answer-envelope-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-11 (plan section 9 approved as recommended). tests/test_context_echo.py added; related tests 71 passed; init.ps1 2746 passed, 31 skipped; goldens unchanged; system prompt and request unchanged. Committed main 751b765. Not re-tested with a real model (the echo is occasional)."
     }
   ],
   "cleanup_2026_11_04": {
