@@ -231,7 +231,7 @@ _CONTRACT_TEXT = {'pass': '输出格式符合要求', 'repair': '输出格式不
                   'fail': '输出格式仍不合格，任务停止'}
 _CITATION_TEXT = {'pass': '引用编号核对通过', 'repair': '发现无效引用编号，要求修改一次',
                   'flagged': '改写后仍有无效引用编号，已标出'}
-_ENVELOPE_TEXT = {'unwrapped': '拆开', 'hollow': '空壳', 'reminded': '提醒'}
+_ENVELOPE_TEXT = {'unwrapped': '拆开', 'hollow': '空壳', 'reminded': '提醒', 'echo': '回声'}
 _PROVIDER_TEXT = {'dropped': '内容可能被丢弃', 'plain': '与发出的相当', 'padded': '服务商加了少量内容',
                   'heavy': '服务商加了大量内容', 'unknown': '未知'}
 _STATUS_TEXT = {'failed': '失败', 'error': '出错', 'denied': '被拒绝', 'unfinished': '未结束', 'blocked': '等待回答'}

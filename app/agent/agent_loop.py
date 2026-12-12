@@ -113,6 +113,30 @@ def _answer_envelope(text: str) -> tuple[str, str | None]:
     return ('other', None)
 
 
+_ECHO_REMINDER = ('HOST: your reply repeats the task context the host sent you; that is not an answer. '
+                  'Answer the active goal in plain text, using the tool results above, or call a tool.')
+
+
+def _context_echo(text: str, context: StepExecutionContext) -> bool:
+    """True when the reply is the host's task context sent back (D-119): a JSON object (possibly
+    in one code block) whose task_id is this task's, or whose active_goal is this goal next to
+    another context field."""
+    body = text.strip()
+    match = _ENVELOPE_FENCE_RE.match(body)
+    if match is not None:
+        body = match.group(1).strip()
+    try:
+        parsed = json.loads(body)
+    except (ValueError, RecursionError):
+        return False
+    if not isinstance(parsed, dict):
+        return False
+    if context.task_id and parsed.get('task_id') == context.task_id:
+        return True
+    return (bool(context.active_goal) and parsed.get('active_goal') == context.active_goal
+            and any(key in parsed for key in CONTEXT_FIELDS if key != 'active_goal'))
+
+
 def _expects_json(context: StepExecutionContext) -> bool:
     """True when active_goal or constraints mention JSON (case-insensitive, D-115)."""
     if 'json' in (context.active_goal or '').lower():
@@ -527,6 +551,11 @@ class AgentLoopRunner:
 
             if not turn.tool_calls:
                 text = (turn.content or '').strip()
+                echoed = bool(text) and _context_echo(text, context)
+                if echoed:
+                    # The task context sent back counts as an empty reply (D-119), in every state.
+                    self._envelope_event('echo')
+                    text = ''
                 if not text:
                     if contract_repaired:
                         self._contract_event('fail', 1)
@@ -554,7 +583,9 @@ class AgentLoopRunner:
                         raise StepFormatError('The model returned no answer', tuple(refs))
                     empty_replies += 1
                     self.format_repair_count += 1
-                    messages.append(SystemMessage('HOST: reply with the final answer as plain text, or call a tool.'))
+                    messages.append(SystemMessage(
+                        _ECHO_REMINDER if echoed
+                        else 'HOST: reply with the final answer as plain text, or call a tool.'))
                     continue
                 if not tool_args_reminded and not isinstance(request_tools, ToolsShownOnly):
                     matched_tool = _tool_args_match(text, tools)

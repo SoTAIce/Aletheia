@@ -86,7 +86,7 @@ class RunMeter:
     contract_repairs: int | None = None
     # Permission rule counts (D-094): None when no permission rules were active, else {'denied', 'asked'}.
     permissions: dict | None = None
-    # Final answer JSON envelope counts (D-115): None when none occurred, else {'unwrapped', 'hollow', 'reminded'}.
+    # Final answer JSON envelope counts (D-115): None when none occurred, else {'unwrapped', 'hollow', 'reminded'} plus 'echo' once one happened (D-119).
     answer_envelopes: dict | None = None
     # D-118: the task's mark for having read outside content (app.agent.tool_trust.TaintState).
     taint_state: object | None = None
@@ -198,11 +198,12 @@ class RunMeter:
         self.taint_state = state
 
     def record_envelope(self, result: str) -> None:
-        if result not in ('unwrapped', 'hollow', 'reminded'):
+        if result not in ('unwrapped', 'hollow', 'reminded', 'echo'):
             return
         if self.answer_envelopes is None:
             self.answer_envelopes = {'unwrapped': 0, 'hollow': 0, 'reminded': 0}
-        self.answer_envelopes[result] += 1
+        # 'echo' (D-119) appears only once a context echo happened.
+        self.answer_envelopes[result] = self.answer_envelopes.get(result, 0) + 1
 
     def tag_calls_since(self, index: int, requested: list[str]) -> None:
         """Mark the calls logged from index on with the tool names the model asked for in
