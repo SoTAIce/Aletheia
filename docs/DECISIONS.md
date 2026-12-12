@@ -1431,3 +1431,16 @@
 - 约束：系统提示和请求内容不改；不是回声的回答行为不变。模型一直回声时任务从“完成”变成“失败”，多花最多 2 次模型调用。
 - 来源：用户 2026-12-11“先写方案”，第 9 节四条“按推荐定”。由 Claude 实施。
 - 记录：[方案](context_echo_plan.md) 第 10 节；代码 `app/agent/agent_loop.py`、`app/agent/run_meter.py`、`app/agent/trace_view.py`；测试 `tests/test_context_echo.py`。真实模型下的效果没有复测（回声是偶发的）。
+
+## D-120 2026-12-11 `edit_file` 宽容匹配：空白和标点抄错也能改，每档只认唯一命中
+
+- 起因：`edit_file` 只认逐字相同的 `old`（D-087），模型抄错行尾空格、缩进或引号就失败，只回一句“重读再逐字抄”，要多花一轮调用。巡查报告 2026-12-02 第 2 节。原想先离线回放现有轨迹统计失败率，但留下的轨迹都早于 `edit_file`，轨迹也不记参数原文，没有数据。详见 [方案](edit_relaxed_match_plan.md)。
+- 决策：
+  - 逐字找不到时，按整行依次试三档：忽略行尾空白 → 忽略行首行尾空白（要求每行缩进差是同一个前缀，`new` 按这个前缀整体加或减，不在制表符和空格之间转换）→ 再把弯引号、各种破折号、不换行空格和全角空格当普通字符比（写进文件的仍是 `new` 原文）。每档命中多处就报“出现 N 次”，不往下一档走。`old` 首尾的空行不参与比较。`replace_all=true` 只认逐字。
+  - 宽容命中时，工具结果多一句固定的话，说明哪一档和替换的行号范围；逐字命中的结果和原来一字不差。
+  - 找不到时，报错附上文件里和 `old` 第一行最像的最多 5 行（相似度 0.6 以上，每行最多 200 个字符，合计不超过 2000 个字符），`new` 已在文件里时提醒“改动可能已经做过”。
+  - `after_tool` 事件给 `edit_file` 加类别 `edit_match`（`exact`、三档名、`not_found`、`multiple`、`other`），由宿主从固定文字判断，不带原文；用量 `usage.edit = {exact, relaxed, not_found, multiple}` 只在调用过 `edit_file` 时出现；轨迹显示“宽容：缩进”“找不到原文”等。工具说明加半句“小差别会容忍，多处命中仍然拒绝”。
+- 被否方案：编辑距离一类的模糊匹配（会改到模型没想改的地方，aider 有意不做）；让模型重写整个文件；再调一次模型修正 `old`；确认卡片显示实际命中的原文（确认在调用之前）。
+- 约束：系统提示不改；逐字命中时行为和返回不变；黄金对照文件里没有 `edit_file`，不受影响。确认卡片仍显示模型写的 `old`，宽容命中时和文件只差空白或标点。只匹配整行，`old` 是半行片段时不走宽容档。
+- 来源：用户 2026-12-11 同意先做待办 `edit-relaxed-match-001`，方案第 9 节六条“按推荐定”。由 Claude 实施。
+- 记录：[方案](edit_relaxed_match_plan.md) 第 10 节；代码 `app/tools/filesystem/file_access.py`、`app/tools/filesystem/server.py`、`app/agent/hooks.py`、`app/agent/run_meter.py`、`app/agent/trace_view.py`；测试 `tests/test_edit_relaxed_match.py`。真实模型下的效果没有测过。

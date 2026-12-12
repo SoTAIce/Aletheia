@@ -96,11 +96,25 @@ def create_server(
             it must appear exactly once, so include enough surrounding lines to make it
             unique, or set replace_all=true to replace every occurrence. new replaces it
             (it may be empty to delete). Prefer this to rewriting a whole file with
-            write_file. Line ends may be written as \\n in a file that uses \\r\\n.
+            write_file. Line ends may be written as \\n in a file that uses \\r\\n. Small
+            differences in trailing spaces, indentation and quotes are tolerated; several
+            matches are still refused.
             """
             done = file_access.edit_file(path=path, old=old, new=new, replace_all=replace_all)
             text = (f"Edited {path}: replaced {done['replacements']} occurrence(s) starting at "
                     f"line {done['line']}.")
+            match = done.get("match")
+            if match is not None:
+                # Relaxed match (D-120): fixed wording, also read by the host to count tiers.
+                lines = f"replaced lines {done['line']}-{done['last_line']}."
+                if match == "trailing_space":
+                    text += f" Matched ignoring trailing whitespace; {lines}"
+                elif match == "indent":
+                    text += (f" Matched ignoring indentation (the file is indented "
+                             f"{'more' if done.get('indent') == 'deeper' else 'less'}; new was shifted "
+                             f"to match); {lines}")
+                else:
+                    text += f" Matched after normalizing quotes, dashes and special spaces; {lines}"
             read_path = readable(path)
             if read_path is not None:
                 text += (f" Read it with read_file(path={read_path!r}, "

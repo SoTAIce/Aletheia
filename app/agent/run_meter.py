@@ -88,6 +88,8 @@ class RunMeter:
     permissions: dict | None = None
     # Final answer JSON envelope counts (D-115): None when none occurred, else {'unwrapped', 'hollow', 'reminded'} plus 'echo' once one happened (D-119).
     answer_envelopes: dict | None = None
+    # edit_file outcomes (D-120): None until edit_file ran, else {'exact', 'relaxed', 'not_found', 'multiple'}.
+    edits: dict | None = None
     # D-118: the task's mark for having read outside content (app.agent.tool_trust.TaintState).
     taint_state: object | None = None
     started: float = field(default_factory=time.monotonic)
@@ -197,6 +199,14 @@ class RunMeter:
         """Report this task's mark in the usage once it is set (D-118)."""
         self.taint_state = state
 
+    def record_edit(self, kind: str) -> None:
+        """Count one edit_file outcome (D-120); the relaxed tiers count together."""
+        if self.edits is None:
+            self.edits = {'exact': 0, 'relaxed': 0, 'not_found': 0, 'multiple': 0}
+        key = 'relaxed' if kind in ('trailing_space', 'indent', 'unicode') else kind
+        if key in self.edits:
+            self.edits[key] += 1
+
     def record_envelope(self, result: str) -> None:
         if result not in ('unwrapped', 'hollow', 'reminded', 'echo'):
             return
@@ -258,6 +268,8 @@ class RunMeter:
             usage['permissions'] = dict(self.permissions)
         if self.answer_envelopes is not None:
             usage['answer_envelope'] = dict(self.answer_envelopes)
+        if self.edits is not None:
+            usage['edit'] = dict(self.edits)
         taint = self.taint_state.usage() if self.taint_state is not None else None
         if taint is not None:
             usage['taint'] = taint

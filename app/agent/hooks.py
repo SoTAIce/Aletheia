@@ -313,6 +313,25 @@ class CallbackHook:
             self._callback(event)
 
 
+EDIT_MATCHES = ('exact', 'trailing_space', 'indent', 'unicode', 'not_found', 'multiple', 'other')
+_EDIT_RELAXED = (('Matched ignoring trailing whitespace', 'trailing_space'),
+                 ('Matched ignoring indentation', 'indent'),
+                 ('Matched after normalizing quotes', 'unicode'))
+
+
+def edit_match_of(success: bool, content, error) -> str:
+    """edit_file's match tier or failure kind (D-120), read from the filesystem server's fixed wording."""
+    text = content if isinstance(content, str) else ''
+    if success:
+        return next((kind for marker, kind in _EDIT_RELAXED if marker in text), 'exact')
+    text = f'{text}\n{error}' if isinstance(error, str) else text
+    if 'old text not found' in text:
+        return 'not_found'
+    if 'old text appears' in text:
+        return 'multiple'
+    return 'other'
+
+
 def summarize_arguments(arguments: dict) -> dict:
     """Host view of tool arguments: short location and bound values, otherwise only a length."""
     summary = {}
@@ -450,6 +469,13 @@ class HookedTool:
         # D-118: a host-made flag only, never the output itself.
         if success is True and (untrusted_output_of(self.definition) or getattr(output, 'untrusted', False) is True):
             done['untrusted_output'] = True
+        if name == 'edit_file':
+            # D-120: the match tier or failure kind from the tool's fixed wording; never its text.
+            done['edit_match'] = edit_match_of(success is True, content, getattr(output, 'error', None))
+            from app.agent.run_meter import current_meter
+            meter = current_meter()
+            if meter is not None:
+                meter.record_edit(done['edit_match'])
         hooks.emit(done)
         return output
 

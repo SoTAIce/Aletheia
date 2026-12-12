@@ -1,4 +1,5 @@
 ﻿import codecs
+import difflib
 import os
 import stat
 from pathlib import Path
@@ -393,18 +394,28 @@ class FileAccess:
             # The model wrote LF; the file uses CRLF.
             old, new = old.replace("\n", "\r\n"), new.replace("\n", "\r\n")
             count = text.count(old)
+        if count == 0 and not replace_all:
+            # Relaxed tiers (D-120): whitespace and punctuation only, one match per tier.
+            relaxed = _relaxed_edit(text, old, new)
+            if relaxed is not None:
+                updated, done = relaxed
+                self._write_edited(resolved_path, bom, updated)
+                return done
         if count == 0:
-            raise ValueError("old text not found; read the lines again with read_file and copy them exactly")
+            raise ValueError(_not_found_message(text, old, new))
         if count > 1 and not replace_all:
             raise ValueError(f"old text appears {count} times; include more surrounding lines "
                              "or set replace_all=true")
         line = text.count("\n", 0, text.index(old)) + 1
         updated = text.replace(old, new) if replace_all else text.replace(old, new, 1)
+        self._write_edited(resolved_path, bom, updated)
+        return {"replacements": count if replace_all else 1, "line": line}
+
+    def _write_edited(self, resolved_path: Path, bom: bool, updated: str) -> None:
         result = (codecs.BOM_UTF8 if bom else b"") + updated.encode("utf-8")
         if len(result) > self._max_write_bytes:
             raise ValueError(f"the edited file would exceed the write limit of {self._max_write_bytes} bytes")
         self._write_atomic(resolved_path, result)
-        return {"replacements": count if replace_all else 1, "line": line}
 
     def resolve_write_path(self, path: str) -> Path:
         """Validate a destination against the configured write permissions.
@@ -527,3 +538,147 @@ class FileAccess:
                 temporary_path.unlink(missing_ok=True)
 
 
+# ---- edit_file relaxed matching (D-120) ----
+
+# Codex apply-patch's table: dashes, quotes and special spaces compared as plain ASCII (tier 3 only).
+_PUNCTUATION = str.maketrans({
+    **{c: "-" for c in "‐‑‒–—―−"},
+    **{c: "'" for c in "‘’‚‛"},
+    **{c: '"' for c in "“”„‟"},
+    **{c: " " for c in "            　"},
+})
+_TIERS = (
+    ("trailing_space", lambda line: line.rstrip()),
+    ("indent", lambda line: line.strip()),
+    ("unicode", lambda line: line.strip().translate(_PUNCTUATION)),
+)
+_CLOSEST_LINES, _CLOSEST_CHARS, _CLOSEST_TOTAL = 5, 200, 2000
+
+
+def _blank(line: str) -> bool:
+    return not line.strip()
+
+
+def _indent(line: str) -> str:
+    return line[:len(line) - len(line.lstrip())]
+
+
+def _trim_blank(lines: list[str]) -> tuple[list[str], int, int]:
+    """Lines without leading and trailing blank lines, and how many were dropped at each end."""
+    start, end = 0, len(lines)
+    while start < end and _blank(lines[start]):
+        start += 1
+    while end > start and _blank(lines[end - 1]):
+        end -= 1
+    return lines[start:end], start, len(lines) - end
+
+
+def _indent_shift(old_lines: list[str], file_lines: list[str]) -> tuple[str, str] | None:
+    """('deeper' | 'shallower' | 'same', prefix) when every non-blank line differs by one prefix."""
+    shift = None
+    for o, f in zip(old_lines, file_lines):
+        if _blank(o):
+            continue
+        io, i_f = _indent(o), _indent(f)
+        if i_f == io:
+            current = ("same", "")
+        elif i_f.endswith(io):
+            current = ("deeper", i_f[:len(i_f) - len(io)])
+        elif io.endswith(i_f):
+            current = ("shallower", io[:len(io) - len(i_f)])
+        else:
+            return None
+        if shift is None:
+            shift = current
+        elif shift != current:
+            return None
+    return shift or ("same", "")
+
+
+def _relaxed_edit(text: str, old: str, new: str):
+    """(updated text, result) for the one relaxed match of old, or None when no tier matches once.
+
+    Raises ValueError when a tier matches more than once (the wider tiers are not tried) or
+    when new cannot take the file's indentation."""
+    old_lines, lead, trail = _trim_blank(old.replace("\r\n", "\n").split("\n"))
+    if not old_lines:
+        return None
+    pieces = text.split("\n")
+    file_lines = [p[:-1] if p.endswith("\r") else p for p in pieces]
+    offsets, position = [], 0
+    for piece in pieces:
+        offsets.append(position)
+        position += len(piece) + 1
+    k = len(old_lines)
+    for tier, key in _TIERS:
+        wanted = [key(line) for line in old_lines]
+        hits = []
+        for i in range(len(file_lines) - k + 1):
+            window = file_lines[i:i + k]
+            if [key(line) for line in window] != wanted:
+                continue
+            shift = ("same", "") if tier == "trailing_space" else _indent_shift(old_lines, window)
+            if shift is not None:
+                hits.append((i, shift))
+        if len(hits) > 1:
+            raise ValueError(f"old text appears {len(hits)} times when spacing differences are ignored; "
+                             "include more surrounding lines")
+        if not hits:
+            continue
+        (i, (direction, prefix)), = hits
+        new_lines = new.replace("\r\n", "\n").split("\n")
+        if old.replace("\r\n", "\n").endswith("\n") and new_lines and new_lines[-1] == "":
+            new_lines.pop()
+        while lead and new_lines and _blank(new_lines[0]):
+            new_lines.pop(0)
+            lead -= 1
+        while trail and new_lines and _blank(new_lines[-1]):
+            new_lines.pop()
+            trail -= 1
+        if direction == "deeper":
+            new_lines = [line if _blank(line) else prefix + line for line in new_lines]
+        elif direction == "shallower":
+            if any(not _blank(line) and not line.startswith(prefix) for line in new_lines):
+                raise ValueError("old matched with different indentation, but new does not share old's "
+                                 "indentation; read the lines again with read_file and copy them exactly")
+            new_lines = [line if _blank(line) else line[len(prefix):] for line in new_lines]
+        last = i + k - 1
+        eol = "\r\n" if "\r\n" in text else "\n"
+        start = offsets[i]
+        end = offsets[last] + len(file_lines[last])
+        replacement = eol.join(new_lines)
+        if not new_lines and last + 1 < len(pieces):
+            end = offsets[last + 1]      # deleting whole lines takes their line ends too
+        updated = text[:start] + replacement + text[end:]
+        done = {"replacements": 1, "line": i + 1, "last_line": last + 1, "match": tier}
+        if direction != "same":
+            done["indent"] = direction
+        return updated, done
+    return None
+
+
+def _not_found_message(text: str, old: str, new: str) -> str:
+    """The not-found error, with the closest real lines and a hint when new is already there."""
+    message = "old text not found; read the lines again with read_file and copy them exactly"
+    first = next((line.strip() for line in old.replace("\r\n", "\n").split("\n") if line.strip()), "")
+    scored = []
+    if first:
+        matcher = difflib.SequenceMatcher(autojunk=False)
+        matcher.set_seq2(first)
+        for number, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            matcher.set_seq1(stripped)
+            if matcher.real_quick_ratio() < 0.6 or matcher.quick_ratio() < 0.6:
+                continue
+            ratio = matcher.ratio()
+            if ratio >= 0.6:
+                scored.append((-ratio, number, line))
+    if scored:
+        best = sorted(sorted(scored)[:_CLOSEST_LINES], key=lambda item: item[1])
+        listing = "\n".join(f"{number}: {line[:_CLOSEST_CHARS]}" for _, number, line in best)
+        message += ". Closest lines in the file:\n" + listing[:_CLOSEST_TOTAL]
+    if new.strip() and new in text:
+        message += "\nnew already appears in the file; the change may already be made, read it to check."
+    return message
