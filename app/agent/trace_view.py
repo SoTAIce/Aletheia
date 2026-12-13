@@ -306,7 +306,15 @@ def _line(span: dict) -> str:
         if attrs.get('provider_ratio') is not None:
             # Reported over the host's own estimate of the request (provider-state-001).
             text = _PROVIDER_TEXT.get(attrs.get('provider_state'), attrs.get('provider_state'))
-            parts.append(f"本机估算 {attrs.get('host_estimate') or 0:,}，报告/估算 {attrs['provider_ratio']}（{text}）")
+            line = f"本机估算 {attrs.get('host_estimate') or 0:,}，报告/估算 {attrs['provider_ratio']}（{text}）"
+            # Reported minus estimated tokens, for one provider request only: with retries the
+            # reported figure is a sum (D-121).
+            if attrs.get('provider_calls') == 1:
+                from app.agent.provider_state import hidden_tokens
+                hidden = hidden_tokens(attrs.get('prompt_tokens'), attrs.get('host_estimate'))
+                if hidden is not None:
+                    line += f"，相差 {hidden:+,}"
+            parts.append(line)
     if kind == 'tool' and span['status'] == 'ok':
         parts.append('成功')
     if kind == 'tool' and span['status'] == 'denied' and attrs.get('denied_by') == 'permissions' and attrs.get('rule') is not None:

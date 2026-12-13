@@ -180,6 +180,9 @@ def usage_fields(record):
             fields['provider_states'] = [x for x in provider.get('states') or () if x in STATES]
             fields['provider_ratios'] = [x if isinstance(x, (int, float)) and not isinstance(x, bool) else None
                                          for x in provider.get('ratios') or ()]
+            # Median of reported minus estimated prompt tokens: about how much a relay added (D-121).
+            median = provider.get('hidden_median')
+            fields['provider_hidden_median'] = median if type(median) is int else None
             fields['model_mismatch'] = provider.get('model_mismatch') is True
             fields['response_names'] = [x.strip()[:MAX_NAME_CHARS] for x in provider.get('response_names') or ()
                                         if isinstance(x, str) and x.strip()][:MAX_REPORTED_NAMES]

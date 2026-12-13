@@ -16,7 +16,7 @@ from app.services.rag_context_builder import ContextBuilder
 
 
 @pytest.mark.parametrize('value, state', [
-    (None, 'unknown'), (0.0, 'dropped'), (0.79, 'dropped'), (0.8, 'plain'), (1.49, 'plain'),
+    (None, 'unknown'), (0.0, 'dropped'), (0.69, 'dropped'), (0.7, 'plain'), (0.78, 'plain'), (1.49, 'plain'),
     (1.5, 'padded'), (3.99, 'padded'), (4.0, 'heavy'), (7.2, 'heavy')])
 def test_bands(value, state):
     assert ps.band(value) == state
@@ -144,3 +144,66 @@ def test_the_bench_records_and_groups_by_state():
     table = state_summary(rows)
     assert table['heavy/single']['passed'] == 1 and table['padded/single']['passed'] == 0
     assert table['unknown/single']['tasks'] == ['t3']
+
+
+# --- D-121: no false "dropped" when a relay simply added nothing; hidden tokens recorded --------------
+
+def test_a_relay_that_added_nothing_is_plain_not_dropped():
+    # hard-single-1 on 2026-12-13: 0.78 on the small first calls, then about 1.0.
+    s = ps.summary([0.78, 0.78, 0.81, 0.94, 0.98, 1.0], ['m'] * 6, ['m'] * 6)
+    assert (s['state'], s['states'], s['anomaly'], s['notice']) == ('plain', ['plain'], False, None)
+    # Requests that really lost content (4c holdout, 0.52-0.65) are still flagged.
+    s = ps.summary([0.6, 0.9], ['m'] * 2, ['m'] * 2)
+    assert s['state'] == 'dropped' and s['anomaly'] and '少于本机发出的内容' in s['notice']
+
+
+def test_hidden_tokens_and_their_median():
+    assert ps.hidden_tokens(10493, 4400) == 6093 and ps.hidden_tokens(3512, 4486) == -974
+    assert ps.hidden_tokens(None, 4486) is None and ps.hidden_tokens(3512, 0) is None
+    assert ps.hidden_tokens(True, 10) is None and ps.hidden_tokens(-1, 10) is None
+    s = ps.summary([2.38, 1.9, None], ['m'] * 3, ['m'] * 3, hidden=[6293, 6100, None])
+    assert (s['hidden'], s['hidden_median']) == ([6293, 6100, None], 6196)
+    assert ps.summary([1.0], ['m'], ['m'], hidden=[None])['hidden_median'] is None
+    assert ps.summary([1.0, 1.0, 1.0], ['m'] * 3, ['m'] * 3, hidden=[5, -3, 'x'])['hidden'] == [5, -3, None]
+    # Callers that pass no hidden list get empty fields, and the bands, anomaly and notice never use them.
+    plain = ps.summary([1.0], ['m'], ['m'])
+    assert (plain['hidden'], plain['hidden_median']) == ([], None)
+    padded = ps.summary([1.0], ['m'], ['m'], hidden=[20000])
+    assert (padded['state'], padded['anomaly'], padded['notice']) == ('plain', False, None)
+
+
+def test_the_meter_records_hidden_tokens_per_call():
+    meter = RunMeter()
+    meter.record(SimpleNamespace(prompt_tokens=3512, completion_tokens=75), None, 'm', 4486, 'm')
+    meter.record(SimpleNamespace(prompt_tokens=10493, completion_tokens=99), None, 'm', 4400, 'm')
+    meter.record(None, 1.0, None, 3000, 'm')                                   # failed call: no usage
+    provider = meter.snapshot()['provider']
+    assert provider['ratios'] == [0.78, 2.38, None] and provider['states'] == ['plain', 'padded', 'unknown']
+    assert (provider['hidden'], provider['hidden_median']) == ([-974, 6093, None], 2559)
+    assert provider['anomaly'] is False
+
+
+def test_the_trace_view_shows_the_difference_for_one_request():
+    from app.agent.trace_view import _line
+    attrs = {'prompt_tokens': 3512, 'host_estimate': 4486, 'provider_ratio': 0.78, 'provider_state': 'plain',
+             'provider_calls': 1}
+    line = _line({'kind': 'model', 'label': '1', 'status': 'ok', 'seconds': 1.0, 'attrs': attrs})
+    assert '本机估算 4,486，报告/估算 0.78（与发出的相当），相差 -974' in line
+    padded = _line({'kind': 'model', 'label': '1', 'status': 'ok', 'seconds': 1.0,
+                    'attrs': {**attrs, 'prompt_tokens': 10493, 'host_estimate': 4400, 'provider_ratio': 2.38,
+                              'provider_state': 'padded'}})
+    assert '相差 +6,093' in padded
+    # With retries the reported figure is a sum over requests, so no difference is shown.
+    retried = _line({'kind': 'model', 'label': '1', 'status': 'ok', 'seconds': 1.0,
+                     'attrs': {**attrs, 'provider_calls': 2}})
+    assert '相差' not in retried and '报告/估算 0.78' in retried
+
+
+def test_the_bench_row_carries_the_hidden_median():
+    from bench.run_bench import usage_fields
+    record = {'usage': {'model_calls': 2, 'provider': ps.summary([2.38, 1.6], ['m'] * 2, ['m'] * 2,
+                                                                 hidden=[6293, 6100])}}
+    assert usage_fields(record)['provider_hidden_median'] == 6196
+    # Results written before D-121 have no such key.
+    old = usage_fields({'usage': {'provider': {'state': 'plain', 'ratios': [1.0]}}})
+    assert old['provider_hidden_median'] is None

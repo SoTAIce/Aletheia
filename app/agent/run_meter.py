@@ -298,11 +298,12 @@ class RunMeter:
 
     def provider_summary(self) -> dict:
         """The provider state of this run's logged calls (provider-state-001)."""
-        from app.agent.provider_state import ratio, summary
-        ratios = [ratio(entry.get('prompt'), estimate)
-                  for entry, estimate in zip(self.call_log, self.host_estimates)]
+        from app.agent.provider_state import hidden_tokens, ratio, summary
+        pairs = list(zip(self.call_log, self.host_estimates))
+        ratios = [ratio(entry.get('prompt'), estimate) for entry, estimate in pairs]
+        hidden = [hidden_tokens(entry.get('prompt'), estimate) for entry, estimate in pairs]
         return summary(ratios, self.requested_models, self.response_models,
-                       accepted=self.accepted_models)
+                       accepted=self.accepted_models, hidden=hidden)
 
 
 def cache_text(usage: dict) -> str:
