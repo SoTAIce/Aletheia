@@ -14,7 +14,8 @@ KINDS = ('task', 'route', 'plan', 'step', 'member', 'model', 'tool', 'todo', 'st
          'citation', 'tool_search', 'envelope')
 _MODEL_ATTRS = ('message_count', 'tool_count', 'callable_tools', 'provider_calls', 'prompt_tokens',
                 'completion_tokens', 'cached_tokens', 'tool_calls', 'response_model', 'host_estimate',
-                'provider_ratio', 'provider_state', 'profile', 'denied_by', 'error')
+                'provider_ratio', 'provider_state', 'profile', 'denied_by', 'error',
+                'calibration')        # D-122
 _TOOL_ATTRS = ('call_id', 'side_effect', 'args_summary', 'success', 'chars', 'denied_by', 'rule', 'error',
                'untrusted_output',     # D-118
                'edit_match')           # D-120
@@ -315,6 +316,9 @@ def _line(span: dict) -> str:
                 if hidden is not None:
                     line += f"，相差 {hidden:+,}"
             parts.append(line)
+        if isinstance(attrs.get('calibration'), int) and attrs['calibration'] > 0:
+            # What the request fitter added to its estimate for this call (D-122).
+            parts.append(f"装窗校准 +{attrs['calibration']:,}")
     if kind == 'tool' and span['status'] == 'ok':
         parts.append('成功')
     if kind == 'tool' and span['status'] == 'denied' and attrs.get('denied_by') == 'permissions' and attrs.get('rule') is not None:

@@ -7,6 +7,7 @@ when it cannot); after a provider's context-overflow refusal, retry once with th
 removed. Only the messages sent change; the caller's records and tool receipts are never modified.
 """
 
+from contextvars import ContextVar
 from dataclasses import replace
 
 import asyncio
@@ -20,6 +21,29 @@ from app.services.context_budget import ContextBudget
 
 class ContextBudgetError(ModelRequestError):
     """Required model context does not fit the configured estimated budget."""
+
+
+# Tokens added to the host's estimate for the model call in progress (D-122): what the provider
+# counted beyond our estimate on the latest call of the same model profile, never below zero.
+# A context variable, not a fitter attribute, because one fitter serves concurrent web runs.
+_calibration: ContextVar[int] = ContextVar('aletheia_request_calibration', default=0)
+
+
+def current_calibration() -> int:
+    """The calibration of the model call in progress; 0 outside RequestFitter.generate."""
+    return _calibration.get()
+
+
+def calibration_for(model) -> int:
+    """max(0, latest reported minus estimated prompt tokens) for this model's profile in the
+    current run's meter; 0 without a meter or a usable earlier call (D-122)."""
+    from app.agent.run_meter import current_meter
+    meter = current_meter()
+    if meter is None:
+        return 0
+    name = getattr(getattr(model, 'profile', None), 'name', None)
+    value = meter.latest_hidden(name if isinstance(name, str) else None)
+    return value if type(value) is int and value > 0 else 0
 
 
 class RequestFitter:
@@ -41,7 +65,7 @@ class RequestFitter:
             'tools': OpenAICompatibleToolCallingModel._build_tool_payload(tools),
         }
         return (self.budget.count(json.dumps(payload, ensure_ascii=False, allow_nan=False))
-                + self.budget.output_tokens + self.budget.safety_tokens)
+                + _calibration.get() + self.budget.output_tokens + self.budget.safety_tokens)
 
     def compact(self, messages, tools):
         """The two compaction tiers of a loop's model view."""
@@ -169,7 +193,16 @@ class RequestFitter:
         return projected
 
     async def generate(self, model, messages, tools, *, compact=False):
-        """One model call. compact=True (the agent loops) compacts the history's view first."""
+        """One model call. compact=True (the agent loops) compacts the history's view first.
+
+        Every size check of this call adds the calibration for the model's profile (D-122)."""
+        token = _calibration.set(calibration_for(model))
+        try:
+            return await self._generate(model, messages, tools, compact=compact)
+        finally:
+            _calibration.reset(token)
+
+    async def _generate(self, model, messages, tools, *, compact=False):
         if compact:
             messages = self.compact(tuple(messages), tools)
         self.overflow_recovery_interrupted = False

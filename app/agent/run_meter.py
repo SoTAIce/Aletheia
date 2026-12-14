@@ -305,6 +305,19 @@ class RunMeter:
         return summary(ratios, self.requested_models, self.response_models,
                        accepted=self.accepted_models, hidden=hidden)
 
+    def latest_hidden(self, profile_name: str | None) -> int | None:
+        """Reported minus estimated prompt tokens of the most recent logged call of this model
+        profile (calls without a profile name match None), or None when there is no such call with
+        both numbers. Read by the request fitter to calibrate its estimate (D-122)."""
+        from app.agent.provider_state import hidden_tokens
+        for entry, estimate in zip(reversed(self.call_log), reversed(self.host_estimates)):
+            if entry.get('profile') != profile_name:
+                continue
+            value = hidden_tokens(entry.get('prompt'), estimate)
+            if value is not None:
+                return value
+        return None
+
 
 def cache_text(usage: dict) -> str:
     """Log text for the cache figures of a usage snapshot (D-054)."""

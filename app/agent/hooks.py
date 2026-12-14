@@ -516,6 +516,12 @@ class HookedModel:
         span = {'span_id': new_span_id(), 'parent_id': _span.get()}
         before = {'type': BEFORE_MODEL, 'purpose': purpose, 'message_count': len(messages),
                   'tool_count': len(tools), 'callable_tools': callable_tools, **span}
+        # Tokens the request fitter added to its estimate for this call (D-122); a number only, and
+        # left out when zero so events stay as they were without a relay's hidden addition.
+        from app.services.request_fitter import current_calibration
+        calibration = current_calibration()
+        if calibration:
+            before['calibration'] = calibration
         hooks.emit(before)
         decision, denied_by = await hooks.gate(before)
         if not decision.allow:
