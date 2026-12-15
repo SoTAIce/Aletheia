@@ -20,7 +20,8 @@ _TOOL_ATTRS = ('call_id', 'side_effect', 'args_summary', 'success', 'chars', 'de
                'untrusted_output',     # D-118
                'edit_match')           # D-120
 _TASK_ATTRS = ('failure_kind', 'model_calls', 'total_tokens', 'cached_prompt_tokens', 'error')
-_STEP_ATTRS = ('outcome', 'runner', 'step_id')
+_STEP_ATTRS = ('outcome', 'runner', 'step_id', 'cut_short')   # cut_short: D-123
+_CUT_SHORT_TEXT = {'rounds': '额度用完后收尾', 'calls': '额度用完后收尾', 'stall': '打转后收尾'}
 _LABELS = ('index', 'revision', 'member')
 
 
@@ -340,6 +341,8 @@ def _line(span: dict) -> str:
         parts.extend(_scalar_args(attrs.get('args_summary')))
     if kind == 'step' and attrs.get('runner'):
         parts.append(f"执行方式 {attrs['runner']}")
+    if kind == 'step' and attrs.get('cut_short') in _CUT_SHORT_TEXT:
+        parts.append(_CUT_SHORT_TEXT[attrs['cut_short']])     # D-123
     return '  '.join(parts)
 
 

@@ -1807,6 +1807,12 @@ function agentPart(turn, extra = {}) {
     if (turn.status === 'completed' && usage && usage.unverified_changes === true) {
       part.append(el('p', 'note', '注意：这次改了文件，但最后一次修改之后没有通过的运行，结果未经验证。'));
     }
+    // D-123: the same texts as CUT_SHORT_NOTICES in app/agent/runtime.py.
+    if (turn.status === 'completed' && usage && ['rounds', 'calls', 'stall'].includes(usage.cut_short)) {
+      part.append(el('p', 'note', usage.cut_short === 'stall'
+        ? '注意：这次任务反复读同样的内容，宿主让它提前收尾，最后的回答可能没有做完。'
+        : '注意：这次任务用完了工具调用额度，最后的回答是额度用完后直接给出的，可能没有做完。'));
+    }
     // provider-state-001: host-authored text, only when the provider dropped content or named another model.
     if (usage && usage.provider && typeof usage.provider.notice === 'string') {
       part.append(el('p', 'note', usage.provider.notice));

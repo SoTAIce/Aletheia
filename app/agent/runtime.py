@@ -14,6 +14,16 @@ from app.models.taskstate import TaskStatus
 # Shown with a completed answer whose usage carries unverified_changes (D-087); app.js has the same text.
 UNVERIFIED_NOTICE = '注意：这次改了文件，但最后一次修改之后没有通过的运行，结果未经验证。'
 
+# Shown with a completed answer whose usage carries cut_short: the answer was given with the tool
+# budget used up (D-123). app.js has the same texts.
+_BUDGET_NOTICE = '注意：这次任务用完了工具调用额度，最后的回答是额度用完后直接给出的，可能没有做完。'
+CUT_SHORT_NOTICES = {
+    'rounds': _BUDGET_NOTICE,
+    'calls': _BUDGET_NOTICE,
+    'stall': '注意：这次任务反复读同样的内容，宿主让它提前收尾，最后的回答可能没有做完。',
+}
+CUT_SHORT_REASONS = tuple(CUT_SHORT_NOTICES)
+
 # Why a task failed, for callers and for the user-facing message (D-033).
 FAILURE_MESSAGES = {
     'limit': '已达到工具调用次数或执行次数的上限，任务停止。',

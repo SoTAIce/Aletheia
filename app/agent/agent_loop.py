@@ -349,6 +349,9 @@ class AgentLoopRunner:
         self.todo: list[dict] = []
         self.resumed = False
         self.unverified = False   # answered after changing files with no passing run since (D-087)
+        # Why the final answer came with tools withheld: 'rounds', 'calls' or 'stall'; None when the
+        # tool budget was not used up (D-123).
+        self.cut_short: str | None = None
         self.current_round = 0
 
     async def _generate(self, messages, tools, refs):
@@ -486,12 +489,17 @@ class AgentLoopRunner:
         previous_citation_answer = None
         contract_repaired = False
         self.unverified = False
+        self.cut_short = None
         host_calls = 0
         watch = StallWatch(options.stall_rounds, options.stall_wrap_up, self._effect)
         while True:
             self.current_round = rounds
             used = prior_calls + len(calls) + host_calls
             spent = rounds >= options.max_tool_rounds or used >= options.max_tool_calls or watch.stalled
+            # An answer accepted from this request was given with tools withheld (D-123). Repairs
+            # that withhold tools while the budget lasts (contract, citations) do not count.
+            self.cut_short = (None if not spent else 'rounds' if rounds >= options.max_tool_rounds
+                              else 'calls' if used >= options.max_tool_calls else 'stall')
             if gated:
                 # Host rules decide per request which host tools the model sees (loop-delegate-001).
                 shown = [t for t in self._host_tools.values() if t.offer is None or t.offer(rounds, options)]

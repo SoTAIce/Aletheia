@@ -15,8 +15,8 @@ from uuid import uuid4
 
 from loguru import logger
 
-from app.agent.runtime import (AgentRunResult, FAILURE_MESSAGES, _context_overflow, _int_or_none,
-                               _model_substituted, _policy_denial)
+from app.agent.runtime import (AgentRunResult, CUT_SHORT_REASONS, FAILURE_MESSAGES, _context_overflow,
+                               _int_or_none, _model_substituted, _policy_denial)
 from app.agent.run_meter import RunMeter, cache_text as _cache_text, call_text as _call_text, current_meter, metering
 from app.agent.side_effects import SideEffectWatch
 from app.agent.step_runner import (RunnerDependencies, StepBlockedError, StepBudgetError, StepContractError,
@@ -521,6 +521,9 @@ class LoopRun:
                  'seconds': round(time.monotonic() - started, 3), 'tools': [dict(c) for c in self._watch.calls]}
         if exc is None and getattr(self._runner.runner, 'unverified', False) is True:
             entry['unverified'] = True   # answered after changing files with no passing run since (D-087)
+        cut_short = getattr(self._runner.runner, 'cut_short', None) if exc is None else None
+        if cut_short in CUT_SHORT_REASONS:
+            entry['cut_short'] = cut_short   # answered with the tool budget used up (D-123)
         self._step_log.append(entry)
         tools = ', '.join(f"{c['tool']} {'ok' if c['success'] else 'failed'}" for c in entry['tools']) or 'none'
         logger.info('Step {} {} in {:.1f}s; tools: {}', entry['step'], outcome, entry['seconds'], tools)
@@ -537,6 +540,9 @@ class LoopRun:
         if (usage is not None and task.status is TaskStatus.COMPLETED and self._step_log
                 and self._step_log[-1].get('unverified')):
             usage['unverified_changes'] = True   # host flag the CLI and the web page explain (D-087)
+        if (usage is not None and task.status is TaskStatus.COMPLETED and self._step_log
+                and self._step_log[-1].get('cut_short') in CUT_SHORT_REASONS):
+            usage['cut_short'] = self._step_log[-1]['cut_short']   # the CLI and the web page explain (D-123)
         result = AgentRunResult(task.task_id, task.status, content, tuple(self._steps),
                                 self._execution_count, self._replan_count, kind, usage, tuple(self._step_log),
                                 output=self._output if task.status is TaskStatus.COMPLETED else None,

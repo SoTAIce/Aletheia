@@ -196,6 +196,9 @@ def usage_fields(record):
         fields['artifact_reads'] = sum(1 for c in tools if c.get('tool') == 'read_context_artifact')
         if any(isinstance(s, dict) and s.get('unverified') is True for s in steps):
             fields['unverified'] = True   # answered after changing files with no passing run (D-087)
+        # The last step answered with the tool budget used up (D-123): 'rounds', 'calls' or 'stall'.
+        last = steps[-1] if steps and isinstance(steps[-1], dict) else {}
+        fields['cut_short'] = last.get('cut_short') if last.get('cut_short') in ('rounds', 'calls', 'stall') else None
     return fields
 
 
