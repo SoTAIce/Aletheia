@@ -1381,7 +1381,8 @@ function renderTurns() {
     renderByline();
     state.turns.forEach((turn, n) => {
       const box = turnBlock(turn.user, turn.created_at, n, turn.turn_id);
-      if (turn.status !== 'received') box.append(agentPart(turn));
+      // D-124: an archived turn carries a reduced usage (counts, host flags, provider notice).
+      if (turn.status !== 'received') box.append(agentPart(turn, turn.usage ? {usage: turn.usage} : {}));
       turnsBox().append(box);
     });
     const last = state.turns[state.turns.length - 1];
@@ -1703,7 +1704,7 @@ function renderChanges(changes) {
   return box;
 }
 
-// turn: {status, reply, finished_at, outputs, memory_suggestions, changes}; extra: {message, usage, trace, citations, citationProblems, outputs, memorySuggestions, changes}
+// turn: {status, reply, finished_at, outputs, memory_suggestions, changes, usage (D-124)}; extra: {message, usage, trace, citations, citationProblems, outputs, memorySuggestions, changes}
 function agentPart(turn, extra = {}) {
   const part = el('div', 'agent-part');
   part.append(speaker('Aletheia', 'agent', turn.finished_at, turn.status));
@@ -1781,7 +1782,7 @@ function agentPart(turn, extra = {}) {
     if (usage && usage.model_calls) {
       for (const [name, text] of [['i-logo', `模型调用 ${usage.model_calls} 次`],
                                   ['i-copy', `令牌 ${(usage.total_tokens || 0).toLocaleString('zh-CN')}`],
-                                  ['i-clock', `${usage.seconds || 0} 秒`]]) {
+                                  ['i-clock', secondsText(Number(usage.seconds) || 0)]]) {   // D-124: one decimal
         const stat = el('span', 'stat');
         stat.append(icon(name), document.createTextNode(text));
         foot.append(stat);

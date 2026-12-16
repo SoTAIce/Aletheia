@@ -1480,3 +1480,15 @@
 - 约束：照 D-087 的路子，正常完成时步骤记录、用量和输出和原来完全一样。刚好在做完时用光额度的任务也会被标记，所以提示写的是“可能没有做完”。收尾时模型还要调工具的情况照旧，第二次判失败，失败类型 `limit`。团队成员被迫收尾时负责人看不出来，这次不做。
 - 来源：用户 2026-12-14“额度用光时如实标记”，方案第 9 节四条“按推荐定”。由 Claude 实施。
 - 记录：[方案](budget_exhausted_plan.md) 第 10 节；代码 `app/agent/agent_loop.py`、`app/agent/loop_run.py`、`app/agent/runtime.py`、`app/agent/__main__.py`、`app/api/static/app.js`、`app/agent/trace_view.py`、`bench/run_bench.py`；测试 `tests/test_cut_short.py`。没有调用模型。
+
+## D-124 2026-12-15 网页历史轮次也显示用量和提示：接口带一份白名单里的用量
+
+- 起因：网页实测 E1（[网页实测](web_live_test_plan.md) 6.2 节第 1 条）：刷新页面或重新打开会话以后，回答下面的统计行和“读过外部内容”、额度用完（D-123）、换模型这几条提示都不见了。用量其实一直存在归档的结果记录里，只是会话接口 `session_turns()` 没有带给网页，网页渲染历史轮次时也没有用。详见 [方案](history_usage_plan.md)。
+- 决策：
+  - `session_turns()` 从结果记录里读 `usage`，经过白名单 `_history_usage()`（`app/services/rag_agent_service.py`）后放进历史轮次的 `usage`：几个统计数（模型调用、令牌、缓存相关、秒数）、`unverified_changes`、`cut_short`、`taint`（只留来源、问了几次、拒绝几次）、`provider.notice`（宿主写的提示，最多 300 字符）。不合法的字段丢掉；什么都不剩或者没有用量时不带这个键。每次调用的明细、分账、隐藏令牌等都不给。
+  - 网页 `renderTurns()` 把 `turn.usage` 传给已有的 `agentPart`，统计行和三种提示的显示逻辑不变。
+  - 统计行的秒数改用现成的 `secondsText()`，保留一位小数（小于 1 秒时两位）。
+- 被否方案：把完整用量都给网页（用不上，还会随调用次数变长）；只带三种提示不带统计数（刷新后统计行仍然没有）；改归档格式（数据已经在里面）。
+- 约束：归档格式和接口路由不变；实时完成时照旧用完成事件里的完整用量。中转站几乎每次都换模型，所以翻历史时几乎每一轮下面都会有换模型提示，这是如实的。`tests/test_progress_and_history.py` 里固定历史轮次字段集合的断言加了 `usage`，并改成检查 `usage` 只有白名单里的键。
+- 来源：用户 2026-12-15“写方案改”，方案第 9 节四条“按推荐定”。由 Claude 实施。
+- 记录：[方案](history_usage_plan.md) 第 10 节；代码 `app/services/rag_agent_service.py`、`app/api/static/app.js`；测试 `tests/test_history_usage.py`。没有调用模型；用网页实测留下的归档起了一个假密钥的后端，用内置浏览器看过刷新后的 D1、B2 会话。

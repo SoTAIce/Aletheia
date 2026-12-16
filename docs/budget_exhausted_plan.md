@@ -160,3 +160,7 @@
 - 相关测试 212 项通过（`tests/test_cut_short.py`、`test_remind_to_run.py`、`test_loop_stall.py`、`test_output_contract.py`、`test_trace.py`、`test_bench_report.py`、`tests/agent/test_interactive_cli.py`、`test_delegation.py`）。
 - `init.ps1`（Windows）通过：2810 项通过、31 项跳过（上一次 2799，新增 11 项）。
 - 没有调用模型。
+
+### 10.4 网页实测（2026-12-15）
+
+[网页实测](web_live_test_plan.md) D1：真实模型下 20 轮用完后收尾，步骤记录 `cut_short: rounds`，网页回答下面显示了提示全文，任务状态“完成”。刷新页面后提示不再显示（历史轮次不带用量，见网页实测 6.2 节第 1 条）。

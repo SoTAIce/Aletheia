@@ -72,8 +72,12 @@ async def test_sessions_and_turns_are_listed_per_user_newest_first(tmp_path):
         turns = await service.session_turns('alpha', user_id='alice')
     assert [(t['user'], t['reply'], t['status'], t['resumable']) for t in turns] == [
         ('first question', 'one', 'completed', False)]
+    # D-124: a finished turn also carries its reduced usage, and nothing beyond the page's fields.
     assert set(turns[0]) == {'turn_id', 'task_id', 'status', 'question_id', 'resumable',
-                             'created_at', 'finished_at', 'user', 'reply'}
+                             'created_at', 'finished_at', 'user', 'reply', 'usage'}
+    assert set(turns[0]['usage']) <= {'model_calls', 'total_tokens', 'prompt_tokens', 'cached_prompt_tokens',
+                                      'calls_with_cache_report', 'seconds', 'unverified_changes', 'cut_short',
+                                      'taint', 'provider'}
 
 
 async def test_a_blocked_turn_is_resumable_only_while_its_task_lives(tmp_path):

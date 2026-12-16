@@ -109,14 +109,52 @@ def _emit(on_event, event: dict) -> None:
         logger.warning('Progress callback failed: %s', type(exc).__name__)
 
 
+_HISTORY_COUNTS = ('model_calls', 'total_tokens', 'prompt_tokens', 'cached_prompt_tokens', 'calls_with_cache_report')
+_CUT_SHORT_REASONS = ('rounds', 'calls', 'stall')
+_MAX_NOTICE_CHARS = 300
+_MAX_SOURCE_CHARS = 60
+
+
+def _count(value) -> bool:
+    return type(value) is int and value >= 0
+
+
+def _history_usage(usage) -> dict | None:
+    """The part of an archived run's usage the web page shows under a past answer (D-124): a few
+    counts, the host flags and the host-written provider notice. Anything else, or anything malformed,
+    is left out; None when nothing is left."""
+    if not isinstance(usage, dict):
+        return None
+    view = {key: usage[key] for key in _HISTORY_COUNTS if _count(usage.get(key))}
+    seconds = usage.get('seconds')
+    if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and seconds >= 0:
+        view['seconds'] = seconds
+    if usage.get('unverified_changes') is True:
+        view['unverified_changes'] = True
+    if usage.get('cut_short') in _CUT_SHORT_REASONS:
+        view['cut_short'] = usage['cut_short']
+    taint = usage.get('taint')
+    if isinstance(taint, dict) and isinstance(taint.get('source'), str):
+        kept = {'source': taint['source'][:_MAX_SOURCE_CHARS]}
+        kept.update({key: taint[key] for key in ('asked', 'denied') if _count(taint.get(key))})
+        view['taint'] = kept
+    provider = usage.get('provider')
+    notice = provider.get('notice') if isinstance(provider, dict) else None
+    if isinstance(notice, str) and notice and len(notice) <= _MAX_NOTICE_CHARS:
+        view['provider'] = {'notice': notice}
+    return view or None
+
+
 def _turn_view(
     turn: ConversationTurn,
     resumable: bool,
     outputs: list[dict] | None = None,
     memory_suggestions: list[dict] | None = None,
     changes: list[dict] | None = None,
+    usage: dict | None = None,
 ) -> dict:
-    """The user-facing fields of one archived turn; never tool output or run details."""
+    """The user-facing fields of one archived turn; never tool output, model text or run details.
+    usage is already reduced by _history_usage: counts, host flags and the host-written notice."""
     reply = turn.messages[-1].content if len(turn.messages) > 1 and turn.messages[-1].role is MessageRole.ASSISTANT else None
     view = {'turn_id': turn.turn_id, 'task_id': turn.task_id,
             'status': turn.status.value if turn.status is not None else None,
@@ -130,6 +168,8 @@ def _turn_view(
         view['memory_suggestions'] = [dict(item) for item in memory_suggestions if isinstance(item, dict)]
     if changes:
         view['changes'] = [dict(item) for item in changes if isinstance(item, dict)]
+    if usage:
+        view['usage'] = dict(usage)   # D-124
     return view
 
 
@@ -1537,6 +1577,7 @@ class RagAgentService:
                     outputs = []
                     suggestions = []
                     changes = []
+                    usage = None
                     try:
                         res = archive.read_turn_result(turn.turn_id)
                     except (KeyError, ValueError, OSError) as exc:
@@ -1547,6 +1588,7 @@ class RagAgentService:
                             outputs = res['outputs']
                         if isinstance(res.get('changes'), list):
                             changes = res['changes']
+                        usage = _history_usage(res.get('usage'))   # D-124
                         if isinstance(res.get('memory_suggestions'), list):
                             for item in res['memory_suggestions']:
                                 if not isinstance(item, dict):
@@ -1571,14 +1613,14 @@ class RagAgentService:
                                     'why': item.get('why'),
                                     'decision': decision,
                                 })
-                    rows.append((turn, outputs, suggestions, changes))
+                    rows.append((turn, outputs, suggestions, changes, usage))
                 return rows
 
             rows = await asyncio.to_thread(load)
             return [
                 _turn_view(turn, self._resumable(key, turn), outputs=outputs,
-                           memory_suggestions=suggestions, changes=changes)
-                for turn, outputs, suggestions, changes in rows
+                           memory_suggestions=suggestions, changes=changes, usage=usage)
+                for turn, outputs, suggestions, changes, usage in rows
             ]
         conversation = self._conversations.get(key)
         turns = conversation.retrieve_turns(limit) if conversation is not None else []
