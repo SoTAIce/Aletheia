@@ -130,7 +130,8 @@ async def test_multi_field_reminds_once_then_accepts_second_multi_field():
     reminder = model.requests[1][0][-1]
     assert isinstance(reminder, SystemMessage)
     assert reminder.content == 'HOST: reply with the final answer as plain text, not wrapped in JSON.'
-    assert meter.snapshot()['answer_envelope'] == {'unwrapped': 0, 'hollow': 0, 'reminded': 1}
+    # Kept and flagged since D-125 (tests/test_json_answer_flag.py).
+    assert meter.snapshot()['answer_envelope'] == {'unwrapped': 0, 'hollow': 0, 'reminded': 1, 'kept': 1}
 
 
 async def test_multi_field_reminder_still_unwraps_second_single_field():

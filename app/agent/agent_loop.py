@@ -352,6 +352,8 @@ class AgentLoopRunner:
         # Why the final answer came with tools withheld: 'rounds', 'calls' or 'stall'; None when the
         # tool budget was not used up (D-123).
         self.cut_short: str | None = None
+        # The final answer is a JSON object kept after the one reminder (D-125); the host flags it.
+        self.json_answer = False
         self.current_round = 0
 
     async def _generate(self, messages, tools, refs):
@@ -490,6 +492,7 @@ class AgentLoopRunner:
         contract_repaired = False
         self.unverified = False
         self.cut_short = None
+        self.json_answer = False
         host_calls = 0
         watch = StallWatch(options.stall_rounds, options.stall_wrap_up, self._effect)
         while True:
@@ -604,6 +607,7 @@ class AgentLoopRunner:
                             f'HOST: your reply looks like the arguments of tool {matched_tool}. '
                             'Call the tool, or reply with the final answer.'))
                         continue
+                self.json_answer = False
                 if self._output_contract is None and not _expects_json(context):
                     env_kind, inner = _answer_envelope(text)
                     if env_kind == 'hollow':
@@ -628,6 +632,10 @@ class AgentLoopRunner:
                         messages.append(SystemMessage(
                             'HOST: reply with the final answer as plain text, not wrapped in JSON.'))
                         continue
+                    elif env_kind == 'other':
+                        # Still a JSON object after the reminder: kept as it is, and flagged (D-125).
+                        self._envelope_event('kept')
+                        self.json_answer = True
                 decision = await self._before_finish(context)
                 if not decision.allow:
                     if finish_rejected:

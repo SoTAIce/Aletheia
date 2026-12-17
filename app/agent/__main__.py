@@ -405,6 +405,9 @@ def report(result, write=print, *, interactive: bool = False) -> None:
     from app.agent.runtime import CUT_SHORT_NOTICES
     if usage.get('cut_short') in CUT_SHORT_NOTICES:
         write(f"\n{CUT_SHORT_NOTICES[usage['cut_short']]}")   # D-123
+    if usage.get('json_answer') is True:
+        from app.agent.runtime import JSON_ANSWER_NOTICE
+        write(f"\n{JSON_ANSWER_NOTICE}")   # D-125
     warning = notice(usage.get('provider'))
     if warning:
         # Only when the provider counted less than was sent or named another model (provider-state-001).

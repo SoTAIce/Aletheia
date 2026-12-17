@@ -133,6 +133,8 @@ def _history_usage(usage) -> dict | None:
         view['unverified_changes'] = True
     if usage.get('cut_short') in _CUT_SHORT_REASONS:
         view['cut_short'] = usage['cut_short']
+    if usage.get('json_answer') is True:
+        view['json_answer'] = True   # D-125
     taint = usage.get('taint')
     if isinstance(taint, dict) and isinstance(taint.get('source'), str):
         kept = {'source': taint['source'][:_MAX_SOURCE_CHARS]}

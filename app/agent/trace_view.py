@@ -20,7 +20,7 @@ _TOOL_ATTRS = ('call_id', 'side_effect', 'args_summary', 'success', 'chars', 'de
                'untrusted_output',     # D-118
                'edit_match')           # D-120
 _TASK_ATTRS = ('failure_kind', 'model_calls', 'total_tokens', 'cached_prompt_tokens', 'error')
-_STEP_ATTRS = ('outcome', 'runner', 'step_id', 'cut_short')   # cut_short: D-123
+_STEP_ATTRS = ('outcome', 'runner', 'step_id', 'cut_short', 'json_answer')   # cut_short: D-123; json_answer: D-125
 _CUT_SHORT_TEXT = {'rounds': '额度用完后收尾', 'calls': '额度用完后收尾', 'stall': '打转后收尾'}
 _LABELS = ('index', 'revision', 'member')
 
@@ -236,7 +236,7 @@ _CITATION_TEXT = {'pass': '引用编号核对通过', 'repair': '发现无效引
                   'flagged': '改写后仍有无效引用编号，已标出'}
 _EDIT_TEXT = {'trailing_space': '宽容：行尾空白', 'indent': '宽容：缩进', 'unicode': '宽容：引号和空格',
               'not_found': '找不到原文', 'multiple': '出现多处'}
-_ENVELOPE_TEXT = {'unwrapped': '拆开', 'hollow': '空壳', 'reminded': '提醒', 'echo': '回声'}
+_ENVELOPE_TEXT = {'unwrapped': '拆开', 'hollow': '空壳', 'reminded': '提醒', 'echo': '回声', 'kept': '照收 JSON'}
 _PROVIDER_TEXT = {'dropped': '内容可能被丢弃', 'plain': '与发出的相当', 'padded': '服务商加了少量内容',
                   'heavy': '服务商加了大量内容', 'unknown': '未知'}
 _STATUS_TEXT = {'failed': '失败', 'error': '出错', 'denied': '被拒绝', 'unfinished': '未结束', 'blocked': '等待回答'}
@@ -343,6 +343,8 @@ def _line(span: dict) -> str:
         parts.append(f"执行方式 {attrs['runner']}")
     if kind == 'step' and attrs.get('cut_short') in _CUT_SHORT_TEXT:
         parts.append(_CUT_SHORT_TEXT[attrs['cut_short']])     # D-123
+    if kind == 'step' and attrs.get('json_answer') is True:
+        parts.append('回答是 JSON')                             # D-125
     return '  '.join(parts)
 
 

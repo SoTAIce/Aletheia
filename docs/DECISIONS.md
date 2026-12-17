@@ -1492,3 +1492,30 @@
 - 约束：归档格式和接口路由不变；实时完成时照旧用完成事件里的完整用量。中转站几乎每次都换模型，所以翻历史时几乎每一轮下面都会有换模型提示，这是如实的。`tests/test_progress_and_history.py` 里固定历史轮次字段集合的断言加了 `usage`，并改成检查 `usage` 只有白名单里的键。
 - 来源：用户 2026-12-15“写方案改”，方案第 9 节四条“按推荐定”。由 Claude 实施。
 - 记录：[方案](history_usage_plan.md) 第 10 节；代码 `app/services/rag_agent_service.py`、`app/api/static/app.js`；测试 `tests/test_history_usage.py`。没有调用模型；用网页实测留下的归档起了一个假密钥的后端，用内置浏览器看过刷新后的 D1、B2 会话。
+
+## D-125 2026-12-16 提醒后仍交 JSON 的回答：照收并标记出来，任务仍算完成
+
+- 起因：用户把 `AGENT_MODEL` 改成 `gpt-6.1-sol` 后，跑一次小任务，交上来的是 `{"verdict":"BLOCK","reason":…}`，任务却显示正常完成，看不出有问题。随后又跑了 5 次中转、2 次直连 `qwen3.8-flash` 作对照：中转 6 次第一份回答全被包成 JSON，其中 4 次提醒后仍是多字段 JSON，原样交给了用户；直连 2 次都是纯文字。详见 [方案](json_answer_flag_plan.md) 第 1～3、9 节。
+- 决策：
+  - D-115 的“多字段 JSON 提醒一次，第二次照收”保持不变。
+  - 照收时执行器设 `json_answer`，记事件 `answer_envelope` 结果 `kept`。
+  - `LoopRun` 把它写进步骤记录，任务完成时写进用量 `usage['json_answer']`。
+  - 命令行和网页显示固定提示“注意：回答是一段 JSON，不是纯文字，可能没有回答你的问题。”（`JSON_ANSWER_NOTICE`），网页历史轮次也显示（D-124 白名单）。
+  - 轨迹查看器的外壳显示“照收 JSON”，步骤行显示“回答是 JSON”；评测每行加 `json_answer`。
+  - 任务状态不变，回答原样保留。
+- 被否方案：
+  - 认出判定形状（`verdict` + `reason`）再提醒，用完就失败：6 次里只出现 1 次，而且键名是猜的；
+  - 多提醒一次：第二次和第一次形状往往一样；
+  - 判成失败：有的任务确实该交结构化结果；
+  - 改系统提示、猜字段：D-115 已否。
+- 约束：
+  - 正常回答、单字段拆开、空壳重答、有输出契约、目标或约束里写了 `json` 时，行为、用量和请求都和原来一样；
+  - 系统提示和提醒文字一字不改；
+  - 团队成员被标记时，负责人看不出来（和 D-123 一样）。
+- 来源：用户 2026-12-16“查原因写方案”，方案第 8 节四条“按推荐定”。实验和实施都由 Claude 完成。
+- 记录：
+  - [方案](json_answer_flag_plan.md) 第 9、10 节；
+  - 代码 `app/agent/agent_loop.py`、`app/agent/run_meter.py`、`app/agent/loop_run.py`、`app/agent/runtime.py`、`app/agent/__main__.py`、`app/api/static/app.js`、`app/services/rag_agent_service.py`、`app/agent/trace_view.py`、`bench/run_bench.py`；
+  - 测试 `tests/test_json_answer_flag.py`；
+  - 实验调用了真实模型 8 次任务（中转 6、直连 2），标记本身没有用真实模型复测。
+- 遗留，由用户定：换服务商；要不要专门拆开 `{"type":"final","text":…}`。

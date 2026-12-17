@@ -199,6 +199,8 @@ def usage_fields(record):
         # The last step answered with the tool budget used up (D-123): 'rounds', 'calls' or 'stall'.
         last = steps[-1] if steps and isinstance(steps[-1], dict) else {}
         fields['cut_short'] = last.get('cut_short') if last.get('cut_short') in ('rounds', 'calls', 'stall') else None
+        # The last step's answer is a JSON object kept after the reminder (D-125).
+        fields['json_answer'] = last.get('json_answer') is True
     return fields
 
 

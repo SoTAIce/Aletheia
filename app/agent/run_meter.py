@@ -208,11 +208,11 @@ class RunMeter:
             self.edits[key] += 1
 
     def record_envelope(self, result: str) -> None:
-        if result not in ('unwrapped', 'hollow', 'reminded', 'echo'):
+        if result not in ('unwrapped', 'hollow', 'reminded', 'echo', 'kept'):
             return
         if self.answer_envelopes is None:
             self.answer_envelopes = {'unwrapped': 0, 'hollow': 0, 'reminded': 0}
-        # 'echo' (D-119) appears only once a context echo happened.
+        # 'echo' (D-119) and 'kept' (D-125) appear only once one happened.
         self.answer_envelopes[result] = self.answer_envelopes.get(result, 0) + 1
 
     def tag_calls_since(self, index: int, requested: list[str]) -> None:

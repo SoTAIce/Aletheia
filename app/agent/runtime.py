@@ -24,6 +24,10 @@ CUT_SHORT_NOTICES = {
 }
 CUT_SHORT_REASONS = tuple(CUT_SHORT_NOTICES)
 
+# Shown with a completed answer whose usage carries json_answer: the model still replied with a JSON
+# object after the host's reminder, and the host kept it as it is (D-125). app.js has the same text.
+JSON_ANSWER_NOTICE = '注意：回答是一段 JSON，不是纯文字，可能没有回答你的问题。'
+
 # Why a task failed, for callers and for the user-facing message (D-033).
 FAILURE_MESSAGES = {
     'limit': '已达到工具调用次数或执行次数的上限，任务停止。',

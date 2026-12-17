@@ -524,6 +524,8 @@ class LoopRun:
         cut_short = getattr(self._runner.runner, 'cut_short', None) if exc is None else None
         if cut_short in CUT_SHORT_REASONS:
             entry['cut_short'] = cut_short   # answered with the tool budget used up (D-123)
+        if exc is None and getattr(self._runner.runner, 'json_answer', False) is True:
+            entry['json_answer'] = True   # a JSON object kept after the reminder (D-125)
         self._step_log.append(entry)
         tools = ', '.join(f"{c['tool']} {'ok' if c['success'] else 'failed'}" for c in entry['tools']) or 'none'
         logger.info('Step {} {} in {:.1f}s; tools: {}', entry['step'], outcome, entry['seconds'], tools)
@@ -543,6 +545,9 @@ class LoopRun:
         if (usage is not None and task.status is TaskStatus.COMPLETED and self._step_log
                 and self._step_log[-1].get('cut_short') in CUT_SHORT_REASONS):
             usage['cut_short'] = self._step_log[-1]['cut_short']   # the CLI and the web page explain (D-123)
+        if (usage is not None and task.status is TaskStatus.COMPLETED and self._step_log
+                and self._step_log[-1].get('json_answer') is True):
+            usage['json_answer'] = True   # the CLI and the web page explain (D-125)
         result = AgentRunResult(task.task_id, task.status, content, tuple(self._steps),
                                 self._execution_count, self._replan_count, kind, usage, tuple(self._step_log),
                                 output=self._output if task.status is TaskStatus.COMPLETED else None,
