@@ -8,7 +8,7 @@
 
 - `main`：`fb9b416`（D-116 评测对比和总交接更新）及以前都已推送。之后快进合入了云端做的 `1e56891`（D-117，分支 `claude/tmp-out-link-plan`），又加了一个补核对记录的提交；这两个是否已推送以 `git status -sb` 为准，推送要用户当轮同意。
 - `handoff` 分支：2026-12-11 加了 `analysis-output-link-001` 和对应进度记录；是否已推送以 `git status -sb` 为准。
-- 没有进行中的实施。`active_feature` 仍是 `followups-2026-11-20-001`（三阶段收尾计划，`progress.md` 同名一节）；计划里的项目已全部处理或改成暂缓、只列出，后来的工作都是用户逐项点的。要不要把它标完成，问用户。
+- 没有进行中的实施。三阶段收尾计划 `followups-2026-11-20-001` 用户 2026-12-16 同意标成完成，`active_feature` 现在是 `null`；以后的工作都由用户逐项点。
 - 云端环境（只能读写 GitHub 仓库）：交接文件用 `git fetch origin handoff` 和 `git show origin/handoff:<文件>` 读；`init.ps1` 跑不了，改用 `PYTHONDONTWRITEBYTECODE=1 python -B -m pytest -q -p no:cacheprovider`；改动放新分支，由本机核对后合并。
 
 ### 不要动的东西
@@ -22,15 +22,15 @@
 - 用中文回复，不中英夹杂；路径、命令、代码名、提交号除外。
 - 要改代码的：先在 `docs/` 写方案（改哪些文件、测试、记录、约束，末尾列要用户定的问题），用户确认（常说“按推荐定”）后才实施。实施可以自己做，也可以交给 Gemini（`D:/tools/agy/agy.exe -p "<说明>" --model gemini-4-neon-medium --add-dir "D:/tries/agent"`，后台跑、20 分钟没日志就当卡住；做完让它清理临时文件，自己用 `git status` 核对）。用户点名才派 Codex。
 - 提交、推送、真实模型调用、下载各要用户当轮同意；以前的授权不沿用。
-- 每次改完：`init.ps1` 通过；`tests/fixtures` 不变；`data/`、`output/` 没有新文件；用户的文件不变。仓库文件用 LF。新决策写进 `main` 的 `docs/DECISIONS.md`（下一个空号 D-121），并在 `docs/PROJECT_HANDOVER.md` 加一行。
+- 每次改完：`init.ps1` 通过；`tests/fixtures` 不变；`data/`、`output/` 没有新文件；用户的文件不变。仓库文件用 LF。新决策写进 `main` 的 `docs/DECISIONS.md`（下一个空号 D-126；D-121～D-124 是 12-13～12-15 在别处做的，本分支没有对应条目），并在 `docs/PROJECT_HANDOVER.md` 加一行。
 - 出错时只报异常类型名，不打印异常原文或密钥（D-033）。
-- 本分支的文件工作区是 CRLF、索引里是 LF；暂存时用 `tr -d '\r' < f | git hash-object -w --no-filters --stdin` 再 `git update-index --cacheinfo 100644,<哈希>,<文件>`。`feature_list.json` 两格缩进，条目键为 `id`、`name`、`description`、`status`、`dependencies`、`evidence`；只能有一个 `in_progress`，且等于 `active_feature`。
+- 本分支的文件工作区是 CRLF、索引里是 LF；暂存时用 `tr -d '\r' < f | git hash-object -w --no-filters --stdin` 再 `git update-index --cacheinfo 100644,<哈希>,<文件>`。`feature_list.json` 两格缩进，条目键为 `id`、`name`、`description`、`status`、`dependencies`、`evidence`；最多一个 `in_progress`，且等于 `active_feature`（没有时两边都为空）。
 
 ### 可以接着做的事（都没开始，等用户挑）
 
 1. ~~数据分析回答里的 `/tmp/out` 链接~~：2026-12-11 已做（D-117，只改工具说明）。剩下的是用户同意后用真实模型复测，看回答里还有没有 `/tmp/out`；仍有再另写宿主侧方案。
 2. **建议记住门槛偏高**：用户在任务里顺口说的偏好，模型没有调用 `suggest_memory`。要改工具说明，需真实模型复测。记在 `docs/memory_suggestion_plan.md` 末尾。
-3. **中转服务换模型**：请求 `gpt-5.6-luna`，实际由 `gpt-6.2-sol` 回答（D-107 会提示）。D-115 已兜住它把回答包成 JSON 的问题，D-119（`main` `751b765`）兜住它把任务上下文原样当答案交回的问题；要不要换服务、设 `AGENT_ACCEPTED_MODELS`，由用户定。见 `docs/model_substitution_plan.md` 末尾。
+3. **中转服务换模型**：用户 2026-12-16 把 `AGENT_MODEL` 改成 `gpt-6.1-sol`，不再被换模型；但中转站每次另加约 4.2 千隐藏令牌，6 次小任务里第一份回答全被包成 JSON，4 次提醒后仍是多字段 JSON（直连 `qwen3.8-flash` 2 次都是纯文字）。D-125 让这种回答带提示交给用户。换服务商、要不要专门拆开 `{"type":"final","text":…}`，由用户定（`docs/json_answer_flag_plan.md` 第 9 节）。
 4. **Git 工具排除了 `.env.example`**：偏保守，要不要放开由用户定（`docs/git_tools_plan.md`）。
 5. **文档索引**：`docs/DOCUMENT_INDEX.md` 还没收 D-115、D-116 的方案；文件里有用户未提交的改动，用户 2026-12-10 说“先不加”，等用户开口。
 6. **巡查报告转入的待实现**（`progress.md` 同名表，`feature_list.json` 的 `backlog`）：~~`injection-taint-001`~~ 2026-12-11 已做（D-118，`docs/injection_taint_plan.md`，`main` `1249a20`）；2026-12-11 已用真实模型在命令行和网页验证过。~~`edit-relaxed-match-001`~~ 2026-12-11 也已做（D-120，`docs/edit_relaxed_match_plan.md`，`main` `c79287d`；现有轨迹没有可回放的数据，改成计数 `usage.edit`），没有真实模型验证。巡查报告转入的待实现已全部做完。

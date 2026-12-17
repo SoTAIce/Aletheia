@@ -63,6 +63,21 @@
 
 ## Session Record
 
+### 2026-12-16 — json-answer-flag-001：提醒后仍交 JSON 的回答照收并标记（D-125）
+
+- 起因见下一节最后一条。方案 `docs/json_answer_flag_plan.md`，第 8 节四条“按推荐定”。
+- 实验（用户同意，真实模型）：中转 `gpt-6.1-sol` 连跑 5 次加上之前 1 次，第一份回答全被包成 JSON；2 次单字段被拆开，4 次提醒后仍是多字段 JSON（判定形状 1 次、`{"type":"final","text":…}` 2 次、其他 1 次）。直连 `qwen3.8-flash`（临时档案，`.env` 没改）2 次都是纯文字。测试会话目录和临时目录已删。
+- 实现：照收时设 `json_answer`，事件 `kept`，用量、步骤记录、命令行、网页（含历史）、轨迹、评测都能看到；任务仍算完成。
+- 验证：新测试 13 项、相关 82 项通过；`init.ps1` 通过；黄金对照、`data/`、`output/`、用户文件不变。标记没有用真实模型复测。
+- 提交：`main` `e7bd8b6`，未推送。
+
+### 2026-12-16 — 收尾计划标成完成，清理测试目录
+
+- 用户同意把三阶段收尾计划 `followups-2026-11-20-001` 标成完成，`active_feature` 改为 `null`。
+- 按用户要求删了仓库外的测试目录 `D:\tries\aletheia-comparetest`、`D:\tries\aletheia-e2e`、`D:\tries\aletheia-webtest2`，以及主分支未跟踪的 `docs/bench_compare_test_plan.md`。`main` 上的 `docs/agent_e2e_test_plan.md`、`docs/web_live_test_plan.md` 还写着这些路径，只当历史记录；结果都已写在这两份文件里。巡查报告目录 `D:\tries\aletheia-scout` 保留。
+- Git 工具排除 `.env.example`：用户定不放开。
+- 换模型：用户在 `.env` 把 `AGENT_MODEL` 改成 `gpt-6.1-sol`（嫌 `gpt-6.2-sol` 贵）。用户同意后跑了一次 CLI 小任务（读一个一行的文件，一句话说内容）：3 次模型调用，响应模型都是 `gpt-6.1-sol`，`model_mismatch: false`，不再有换模型提示；中转站每次仍加约 4.2 千隐藏令牌（`padded`）。问题：`answer_envelope` 提醒了 1 次，最后交上来的仍是两字段 JSON `{"verdict":"BLOCK","reason":...}`，像审查者的判定，不是回答；D-115 只拆单字段外壳，没拦住。要不要处理，等用户定。测试会话目录和 `D:\tries\aletheia-livetest` 已删。
+
 ### 2026-12-11 — edit-relaxed-match-001：`edit_file` 宽容匹配（D-120）
 
 - 交接第 6 项剩下的一条，来源巡查报告 2026-12-02 第 2 节。原计划先离线回放现有轨迹，但留下的评测轨迹（2026-11-16）都早于 `edit_file`（2026-11-18），轨迹也不记参数原文，没有数据；改成边放宽边计数。方案 `docs/edit_relaxed_match_plan.md`（用户“按推荐定”），Claude 实施。

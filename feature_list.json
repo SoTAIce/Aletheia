@@ -1957,11 +1957,12 @@
       "id": "followups-2026-11-20-001",
       "name": "Three-phase follow-up plan",
       "description": "User 2026-11-20: fix what this session left first, then phases 1 to 3 in order. Phase 1: loop-stall wrap-up timing and symlinks, auto + sandbox cost half, thinking-on comparison. Phase 2: handoff records D-084 to D-090, stage4d 4d-4 live comparison, longterm-integration-001 status check, loop-delegate-001 decision. Phase 3: features from docs/agent_feature_ideas.md (structured output contract first). Full table in progress.md.",
-      "status": "in_progress",
+      "status": "done",
       "dependencies": [
         "loop-stall-001",
         "cost-measurement-001"
-      ]
+      ],
+      "evidence": "User 2026-12-16 marked the plan done: every item was handled, deferred or only listed (progress.md, section of the same name); later work was picked item by item."
     },
     {
       "id": "memory-suggestion-001",
@@ -2035,6 +2036,16 @@
         "tool-effects-001"
       ],
       "evidence": "Implemented by Claude 2026-12-11 (plan section 9 approved as recommended). Offline replay was not possible: kept traces predate edit_file and traces hold no argument text, so counting was added instead. tests/test_edit_relaxed_match.py 36 passed; init.ps1 2782 passed, 31 skipped; goldens unchanged; system prompt unchanged; exact-match results unchanged. Committed main c79287d. Not verified with a real model."
+    },
+    {
+      "id": "json-answer-flag-001",
+      "name": "Flag JSON answers kept after the reminder",
+      "description": "D-125: a final answer still a JSON object after the one D-115 reminder is kept and flagged (step log, usage, CLI and web notice, trace, bench row); the task still completes.",
+      "status": "done",
+      "dependencies": [
+        "answer-envelope-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-16 (plan section 8 approved as recommended). tests/test_json_answer_flag.py 13 passed; related 82 passed; init.ps1 PASS; golden files unchanged. Live experiment: relay gpt-6.1-sol 6 runs all wrapped first, 4 kept as JSON; direct qwen3.8-flash 2 runs plain. The flag itself not rechecked with a live model."
     }
   ],
   "cleanup_2026_11_04": {
@@ -2045,8 +2056,8 @@
     "baseline": "1093 passed, 2 skipped before test removal"
   },
   "schema_version": 2,
-  "updated_at": "2026-12-11",
-  "active_feature": "followups-2026-11-20-001",
+  "updated_at": "2026-12-16",
+  "active_feature": null,
   "verification_context": {
     "tests_present": true,
     "last_full_regression": "2026-11-08 本轮 init.ps1：1629 passed、16 skipped；历史 1093/2 不作为本轮证据。",
