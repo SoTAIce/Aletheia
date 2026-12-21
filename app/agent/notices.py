@@ -1,0 +1,60 @@
+"""The notes shown under an answer: one table, rendered by the host (D-127, docs/finish_pipeline_plan.md).
+
+A finished run's usage carries host flags (unverified_changes, cut_short, json_answer) and, when the
+provider looked wrong, a host-written provider notice. answer_notices turns them into
+[{'code', 'text'}] in display order; LoopRun puts that list into usage['notices'], and the web
+history recomputes it from an archived run's flags. The command line, the web page and the desktop
+client only show the texts, so a new note is one row in NOTICES plus the check that sets its flag.
+"""
+
+from __future__ import annotations
+
+_BUDGET = '注意：这次任务用完了工具调用额度，最后的回答是额度用完后直接给出的，可能没有做完。'
+
+# code -> text, in display order. The provider notice, written by app/agent/provider_state.py, comes last.
+NOTICES = {
+    'unverified_changes': '注意：这次改了文件，但最后一次修改之后没有通过的运行，结果未经验证。',   # D-087
+    'cut_short.rounds': _BUDGET,                                                                   # D-123
+    'cut_short.calls': _BUDGET,
+    'cut_short.stall': '注意：这次任务反复读同样的内容，宿主让它提前收尾，最后的回答可能没有做完。',
+    'json_answer': '注意：回答是一段 JSON，不是纯文字，可能没有回答你的问题。',                         # D-125
+}
+CUT_SHORT_REASONS = ('rounds', 'calls', 'stall')
+MAX_PROVIDER_NOTICE_CHARS = 300
+
+# Flags of a finished loop: (runner attribute, step log key, usage key). LoopRun copies a set flag
+# from the runner to the step log and, for the run's last step of a completed task, to usage.
+ANSWER_FLAGS = (
+    ('unverified', 'unverified', 'unverified_changes'),
+    ('cut_short', 'cut_short', 'cut_short'),
+    ('json_answer', 'json_answer', 'json_answer'),
+)
+
+
+def flag_value(key: str, value):
+    """The flag's value when it is set and well formed, else None."""
+    if key == 'cut_short':
+        return value if value in CUT_SHORT_REASONS else None
+    return True if value is True else None
+
+
+def answer_notices(usage) -> list[dict]:
+    """[{'code', 'text'}] for a run's usage, in display order; [] when there is nothing to say."""
+    if not isinstance(usage, dict):
+        return []
+    notes = []
+    for _, _, key in ANSWER_FLAGS:
+        value = flag_value(key, usage.get(key))
+        if value is None:
+            continue
+        code = f'{key}.{value}' if key == 'cut_short' else key
+        notes.append({'code': code, 'text': NOTICES[code]})
+    provider = usage.get('provider')
+    text = None
+    if isinstance(provider, dict):
+        # The meter's summary carries the text; a summary without it is read the same way.
+        from app.agent.provider_state import notice
+        text = provider.get('notice') or notice(provider)
+    if isinstance(text, str) and text and len(text) <= MAX_PROVIDER_NOTICE_CHARS:
+        notes.append({'code': 'provider', 'text': text})
+    return notes

@@ -22,6 +22,7 @@ from mcp import StdioServerParameters
 from openai import AsyncOpenAI
 
 from app.agent.openai_compatible_tool_calling_model import profile_model
+from app.agent.notices import ANSWER_FLAGS, MAX_PROVIDER_NOTICE_CHARS, answer_notices, flag_value
 from app.agent.runtime import AgentRunResult
 from app.config import config
 from app.models.conversation_memory import (
@@ -110,8 +111,6 @@ def _emit(on_event, event: dict) -> None:
 
 
 _HISTORY_COUNTS = ('model_calls', 'total_tokens', 'prompt_tokens', 'cached_prompt_tokens', 'calls_with_cache_report')
-_CUT_SHORT_REASONS = ('rounds', 'calls', 'stall')
-_MAX_NOTICE_CHARS = 300
 _MAX_SOURCE_CHARS = 60
 
 
@@ -129,12 +128,10 @@ def _history_usage(usage) -> dict | None:
     seconds = usage.get('seconds')
     if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and seconds >= 0:
         view['seconds'] = seconds
-    if usage.get('unverified_changes') is True:
-        view['unverified_changes'] = True
-    if usage.get('cut_short') in _CUT_SHORT_REASONS:
-        view['cut_short'] = usage['cut_short']
-    if usage.get('json_answer') is True:
-        view['json_answer'] = True   # D-125
+    for _, _, key in ANSWER_FLAGS:
+        value = flag_value(key, usage.get(key))
+        if value is not None:
+            view[key] = value   # D-087, D-123, D-125
     taint = usage.get('taint')
     if isinstance(taint, dict) and isinstance(taint.get('source'), str):
         kept = {'source': taint['source'][:_MAX_SOURCE_CHARS]}
@@ -142,8 +139,12 @@ def _history_usage(usage) -> dict | None:
         view['taint'] = kept
     provider = usage.get('provider')
     notice = provider.get('notice') if isinstance(provider, dict) else None
-    if isinstance(notice, str) and notice and len(notice) <= _MAX_NOTICE_CHARS:
+    if isinstance(notice, str) and notice and len(notice) <= MAX_PROVIDER_NOTICE_CHARS:
         view['provider'] = {'notice': notice}
+    # The notes the page shows, recomputed from the checked flags, never taken from the archive (D-127).
+    notices = answer_notices(view)
+    if notices:
+        view['notices'] = notices
     return view or None
 
 

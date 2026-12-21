@@ -148,10 +148,13 @@ def test_the_command_line_explains_an_unverified_answer():
     assert f'\n{UNVERIFIED_NOTICE}' not in lines
 
 
-def test_the_web_page_shows_the_same_text():
+def test_the_web_page_gets_the_text_from_the_backend():
+    # D-127: the text travels in usage.notices; the page keeps no copy of it.
     from pathlib import Path
+    from app.agent.notices import answer_notices
     script = (Path(__file__).resolve().parents[1] / 'app' / 'api' / 'static' / 'app.js').read_text(encoding='utf-8')
-    assert UNVERIFIED_NOTICE in script and 'usage.unverified_changes === true' in script
+    assert UNVERIFIED_NOTICE not in script and 'usage.notices' in script
+    assert answer_notices({'unverified_changes': True}) == [{'code': 'unverified_changes', 'text': UNVERIFIED_NOTICE}]
 
 
 def test_the_bench_row_carries_the_flag():

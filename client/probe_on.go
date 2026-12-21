@@ -217,12 +217,14 @@ func (f *fakeBackend) sentTimes() []int64 {
 	return append([]int64(nil), f.sent...)
 }
 
-
 // ---- M1: a scripted conversation for the page's UI check ---------------------------------------
 
 const probeHealth = `{"status":"ok","longterm_memory":false,"write_enabled":false,"project_instructions":false,` +
 	`"active_runs":0,"options":{"modes":["single"],"default_mode":"single","runners":["loop"],"default_runner":"loop",` +
 	`"write_available":false,"write_default":false,"memory_available":false,"memory_default":false}}`
+
+// The note text the fake backend sends; the page must show it as given (D-127).
+const probeJSONNotice = "（探针）后端写好的提示文字"
 
 // The final answer exercises the renderer: a code block, a link, a table, a script that must stay text.
 const probeAnswer = "## 结果\n\n文件里只有一行。\n\n```python\nprint(\"hi\")\n```\n\n" +
@@ -293,7 +295,8 @@ func (f *fakeBackend) addConversation(mux *http.ServeMux, auth func(*http.Reques
 		send(5, "approval_resolved", map[string]any{"approval_id": "a1", "decision": decision})
 		send(6, "step", map[string]any{"step_id": "s2", "step": 2, "outcome": "succeeded", "seconds": 0.2, "tools": []any{}})
 		send(7, "completed", map[string]any{"task_id": "probe-task", "content": probeAnswer,
-			"usage": map[string]any{"model_calls": 2, "total_tokens": 1234, "seconds": 1.5, "json_answer": true},
+			"usage": map[string]any{"model_calls": 2, "total_tokens": 1234, "seconds": 1.5, "json_answer": true,
+				"notices": []map[string]any{{"code": "json_answer", "text": probeJSONNotice}}},
 			"changes": []map[string]any{{"path": "note.txt", "status": "added", "added": 1, "deleted": 0}}})
 	})
 }

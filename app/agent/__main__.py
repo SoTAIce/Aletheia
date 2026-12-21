@@ -397,21 +397,13 @@ def report(result, write=print, *, interactive: bool = False) -> None:
             write('输入 /keep 编号 记住，/keep 编号 新内容 改写后记住，/skip 编号 忽略。')
         else:
             write('（这些建议没有保存；在交互模式里才能保存。）')
-    from app.agent.provider_state import notice
     usage = getattr(result, 'usage', None) or {}
-    if usage.get('unverified_changes') is True:
-        from app.agent.runtime import UNVERIFIED_NOTICE
-        write(f"\n{UNVERIFIED_NOTICE}")   # D-087
-    from app.agent.runtime import CUT_SHORT_NOTICES
-    if usage.get('cut_short') in CUT_SHORT_NOTICES:
-        write(f"\n{CUT_SHORT_NOTICES[usage['cut_short']]}")   # D-123
-    if usage.get('json_answer') is True:
-        from app.agent.runtime import JSON_ANSWER_NOTICE
-        write(f"\n{JSON_ANSWER_NOTICE}")   # D-125
-    warning = notice(usage.get('provider'))
-    if warning:
-        # Only when the provider counted less than was sent or named another model (provider-state-001).
-        write(f"\n{warning}")
+    # The host's notes under the answer, from the one table in app/agent/notices.py (D-127): the
+    # answer's flags, then the provider notice (provider-state-001). Recomputed from the flags, so a
+    # result made without LoopRun prints the same notes.
+    from app.agent.notices import answer_notices
+    for item in answer_notices(usage):
+        write(f"\n{item['text']}")
     for line in purpose_lines(usage):
         write(line)
     write(f"\nStatus: {result.status.value}; executions: {result.execution_count}; replans: {result.replan_count}")

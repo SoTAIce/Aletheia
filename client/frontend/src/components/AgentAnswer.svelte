@@ -18,7 +18,7 @@
   }
 
   let usage = $derived(turn.usage ?? null)
-  let notes = $derived(answerNotices(turn.status, usage))
+  let notes = $derived(answerNotices(usage))
   let changes = $derived(Array.isArray(turn.changes) ? turn.changes : [])
   let outputs = $derived(Array.isArray(turn.outputs) ? turn.outputs : [])
   let showTrace = $state(false)

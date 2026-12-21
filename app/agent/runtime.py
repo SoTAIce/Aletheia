@@ -11,22 +11,13 @@ from app.agent.step_models import StepExecutionReceipt
 from app.models.taskstate import TaskStatus
 
 
-# Shown with a completed answer whose usage carries unverified_changes (D-087); app.js has the same text.
-UNVERIFIED_NOTICE = '注意：这次改了文件，但最后一次修改之后没有通过的运行，结果未经验证。'
+# Shown with a completed answer; the texts live in app/agent/notices.py, the one table every front
+# end shows from (D-127). The names stay for callers and tests.
+from app.agent.notices import CUT_SHORT_REASONS, NOTICES
 
-# Shown with a completed answer whose usage carries cut_short: the answer was given with the tool
-# budget used up (D-123). app.js has the same texts.
-_BUDGET_NOTICE = '注意：这次任务用完了工具调用额度，最后的回答是额度用完后直接给出的，可能没有做完。'
-CUT_SHORT_NOTICES = {
-    'rounds': _BUDGET_NOTICE,
-    'calls': _BUDGET_NOTICE,
-    'stall': '注意：这次任务反复读同样的内容，宿主让它提前收尾，最后的回答可能没有做完。',
-}
-CUT_SHORT_REASONS = tuple(CUT_SHORT_NOTICES)
-
-# Shown with a completed answer whose usage carries json_answer: the model still replied with a JSON
-# object after the host's reminder, and the host kept it as it is (D-125). app.js has the same text.
-JSON_ANSWER_NOTICE = '注意：回答是一段 JSON，不是纯文字，可能没有回答你的问题。'
+UNVERIFIED_NOTICE = NOTICES['unverified_changes']                                        # D-087
+CUT_SHORT_NOTICES = {reason: NOTICES[f'cut_short.{reason}'] for reason in CUT_SHORT_REASONS}   # D-123
+JSON_ANSWER_NOTICE = NOTICES['json_answer']                                              # D-125
 
 # Why a task failed, for callers and for the user-facing message (D-033).
 FAILURE_MESSAGES = {

@@ -166,11 +166,15 @@ async def test_the_bench_row_and_the_trace_view():
     assert '收尾' not in _line({**step, 'attrs': {'outcome': 'succeeded', 'runner': 'agent_loop'}})
 
 
-def test_the_web_page_uses_the_same_texts():
+def test_the_web_page_gets_the_texts_from_the_backend():
+    # D-127: the texts travel in usage.notices; the page keeps no copy of them.
     from pathlib import Path
+    from app.agent.notices import answer_notices
     script = (Path(__file__).resolve().parent.parent / 'app' / 'api' / 'static' / 'app.js').read_text(encoding='utf-8')
-    for text in set(CUT_SHORT_NOTICES.values()):
-        assert text in script
+    for reason, text in CUT_SHORT_NOTICES.items():
+        assert text not in script
+        assert answer_notices({'cut_short': reason}) == [{'code': f'cut_short.{reason}', 'text': text}]
+    assert answer_notices({'cut_short': 'odd'}) == []
 
 
 async def test_a_contract_repair_withholds_tools_but_is_not_marked():

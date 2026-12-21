@@ -15,7 +15,8 @@ from uuid import uuid4
 
 from loguru import logger
 
-from app.agent.runtime import (AgentRunResult, CUT_SHORT_REASONS, FAILURE_MESSAGES, _context_overflow,
+from app.agent.notices import ANSWER_FLAGS, answer_notices, flag_value
+from app.agent.runtime import (AgentRunResult, FAILURE_MESSAGES, _context_overflow,
                                _int_or_none, _model_substituted, _policy_denial)
 from app.agent.run_meter import RunMeter, cache_text as _cache_text, call_text as _call_text, current_meter, metering
 from app.agent.side_effects import SideEffectWatch
@@ -523,13 +524,12 @@ class LoopRun:
                  'error': None if exc is None or outcome == 'blocked' else type(exc).__name__,
                  'runner': self._runner.runner_id,
                  'seconds': round(time.monotonic() - started, 3), 'tools': [dict(c) for c in self._watch.calls]}
-        if exc is None and getattr(self._runner.runner, 'unverified', False) is True:
-            entry['unverified'] = True   # answered after changing files with no passing run since (D-087)
-        cut_short = getattr(self._runner.runner, 'cut_short', None) if exc is None else None
-        if cut_short in CUT_SHORT_REASONS:
-            entry['cut_short'] = cut_short   # answered with the tool budget used up (D-123)
-        if exc is None and getattr(self._runner.runner, 'json_answer', False) is True:
-            entry['json_answer'] = True   # a JSON object kept after the reminder (D-125)
+        if exc is None:
+            # The answer's host flags (D-087, D-123, D-125), from the one table in notices.py (D-127).
+            for attr, key, _ in ANSWER_FLAGS:
+                value = flag_value(key, getattr(self._runner.runner, attr, None))
+                if value is not None:
+                    entry[key] = value
         self._step_log.append(entry)
         tools = ', '.join(f"{c['tool']} {'ok' if c['success'] else 'failed'}" for c in entry['tools']) or 'none'
         logger.info('Step {} {} in {:.1f}s; tools: {}', entry['step'], outcome, entry['seconds'], tools)
@@ -543,15 +543,17 @@ class LoopRun:
         task = self.memory.task_state
         kind = failure_kind if task.status is TaskStatus.FAILED else None
         usage = self._meter.snapshot() if self._meter is not None else None
-        if (usage is not None and task.status is TaskStatus.COMPLETED and self._step_log
-                and self._step_log[-1].get('unverified')):
-            usage['unverified_changes'] = True   # host flag the CLI and the web page explain (D-087)
-        if (usage is not None and task.status is TaskStatus.COMPLETED and self._step_log
-                and self._step_log[-1].get('cut_short') in CUT_SHORT_REASONS):
-            usage['cut_short'] = self._step_log[-1]['cut_short']   # the CLI and the web page explain (D-123)
-        if (usage is not None and task.status is TaskStatus.COMPLETED and self._step_log
-                and self._step_log[-1].get('json_answer') is True):
-            usage['json_answer'] = True   # the CLI and the web page explain (D-125)
+        if usage is not None and task.status is TaskStatus.COMPLETED and self._step_log:
+            # The last step's flags go into usage under their usage keys (D-087, D-123, D-125).
+            for _, key, usage_key in ANSWER_FLAGS:
+                value = flag_value(key, self._step_log[-1].get(key))
+                if value is not None:
+                    usage[usage_key] = value
+        if usage is not None:
+            # The notes every front end shows under the answer, texts included (D-127).
+            notices = answer_notices(usage)
+            if notices:
+                usage['notices'] = notices
         result = AgentRunResult(task.task_id, task.status, content, tuple(self._steps),
                                 self._execution_count, self._replan_count, kind, usage, tuple(self._step_log),
                                 output=self._output if task.status is TaskStatus.COMPLETED else None,

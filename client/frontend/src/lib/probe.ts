@@ -4,7 +4,6 @@
 
 import { Probe } from '../../bindings/aletheia/client'
 import { api, ApiError, followRun } from './api'
-import { JSON_ANSWER_NOTICE } from './notices'
 import { app } from './state.svelte'
 
 async function until<T>(read: () => T | null | undefined | false, ms = 15000): Promise<T> {
@@ -71,7 +70,7 @@ async function conversation(result: Record<string, unknown>): Promise<void> {
     script_shown_as_text: md.textContent?.includes('<script>window.bad=1</script>') ?? false,
   }
   result.notes = [...document.querySelectorAll('.agent-part .note')].map((n) => n.textContent)
-  result.json_notice = (result.notes as string[]).includes(JSON_ANSWER_NOTICE)
+  result.json_notice = (result.notes as string[]).includes(PROBE_JSON_NOTICE)
   result.stats = [...document.querySelectorAll('.reply-foot .stat')].map((n) => n.textContent)
   result.changes = document.querySelector('.changes summary')?.textContent
   result.trace_summary = document.querySelector('.trace summary')?.textContent
@@ -149,10 +148,14 @@ async function liveRun(result: Record<string, unknown>, message: string): Promis
     notes: last ? [...last.querySelectorAll('.note')].map((n) => n.textContent) : [],
     trace: last?.querySelector('.trace summary')?.textContent ?? null,
     usage: turn?.usage ? { model_calls: turn.usage.model_calls, total_tokens: turn.usage.total_tokens,
-                            json_answer: turn.usage.json_answer ?? false, provider: turn.usage.provider ?? null } : null,
+                            json_answer: turn.usage.json_answer ?? false, provider: turn.usage.provider ?? null,
+                            notices: turn.usage.notices ?? [] } : null,
     toast: app.toastText,
   }
 }
+
+// The note text the fake backend sends in probe_on.go; the page must show it as given (D-127).
+const PROBE_JSON_NOTICE = '（探针）后端写好的提示文字'
 
 let started = false
 

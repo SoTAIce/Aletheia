@@ -147,7 +147,7 @@ async def test_the_bench_row():
 
 def test_the_web_page_and_the_history_whitelist():
     script = (Path(__file__).resolve().parent.parent / 'app' / 'api' / 'static' / 'app.js').read_text(encoding='utf-8')
-    assert JSON_ANSWER_NOTICE in script
+    assert JSON_ANSWER_NOTICE not in script and 'usage.notices' in script   # D-127: the backend sends the text
     assert _history_usage({'model_calls': 1, 'json_answer': True})['json_answer'] is True
     assert 'json_answer' not in (_history_usage({'model_calls': 1, 'json_answer': 'yes'}) or {})
 

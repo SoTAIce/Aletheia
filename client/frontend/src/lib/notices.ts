@@ -1,15 +1,7 @@
-// Fixed host texts shown with an answer. They must match the backend and the web page:
-// app/agent/runtime.py (UNVERIFIED_NOTICE, CUT_SHORT_NOTICES, JSON_ANSWER_NOTICE) and
-// app/api/static/app.js. tests/notices.test.ts compares them with runtime.py.
+// The host's notes under an answer (unverified changes, tool budget, JSON answer, provider) come
+// from the backend with their texts, in usage.notices (D-127, app/agent/notices.py); the client only
+// shows them. The two notes below are the client's own, for runs that did not finish.
 
-export const UNVERIFIED_NOTICE = '注意：这次改了文件，但最后一次修改之后没有通过的运行，结果未经验证。'
-const BUDGET_NOTICE = '注意：这次任务用完了工具调用额度，最后的回答是额度用完后直接给出的，可能没有做完。'
-export const CUT_SHORT_NOTICES: Record<string, string> = {
-  rounds: BUDGET_NOTICE,
-  calls: BUDGET_NOTICE,
-  stall: '注意：这次任务反复读同样的内容，宿主让它提前收尾，最后的回答可能没有做完。',
-}
-export const JSON_ANSWER_NOTICE = '注意：回答是一段 JSON，不是纯文字，可能没有回答你的问题。'
 export const CANCELLED_NOTE = '任务已停止。停止前调用过的工具可能已经产生了副作用。'
 export const FAILED_NOTE = '任务没有完成，可以换个说法或拆小一点再试。'
 
@@ -25,19 +17,18 @@ export interface Usage {
   json_answer?: boolean
   taint?: { source?: string; asked?: number; denied?: number }
   provider?: { notice?: string }
+  notices?: Notice[]
 }
 
-/** The notes under a completed answer, in the web page's order. */
-export function answerNotices(status: string, usage: Usage | null | undefined): string[] {
-  if (!usage) return []
-  const notes: string[] = []
-  if (status === 'completed') {
-    if (usage.unverified_changes === true) notes.push(UNVERIFIED_NOTICE)
-    if (typeof usage.cut_short === 'string' && CUT_SHORT_NOTICES[usage.cut_short]) notes.push(CUT_SHORT_NOTICES[usage.cut_short])
-    if (usage.json_answer === true) notes.push(JSON_ANSWER_NOTICE)
-  }
-  if (usage.provider && typeof usage.provider.notice === 'string') notes.push(usage.provider.notice)
-  return notes
+export interface Notice {
+  code?: string
+  text?: string
+}
+
+/** The notes under an answer, as the backend wrote them and in its order. */
+export function answerNotices(usage: Usage | null | undefined): string[] {
+  if (!usage || !Array.isArray(usage.notices)) return []
+  return usage.notices.flatMap((item) => (item && typeof item.text === 'string' && item.text ? [item.text] : []))
 }
 
 const INSTRUCTION_REASONS: Record<string, string> = {

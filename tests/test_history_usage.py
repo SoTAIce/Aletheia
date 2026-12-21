@@ -18,12 +18,19 @@ FULL = {
     # never shown on the page, and some grow with every call:
     'calls': [{'prompt': 1, 'completion': 1}], 'by_profile': {'default': {}}, 'by_purpose': {'step': {}},
     'answer_envelope': {'unwrapped': 1}, 'permissions': {'asked': 1}, 'estimated_cost': None,
+    # the archived notes are never trusted: the page's notes are recomputed from the checked flags (D-127)
+    'notices': [{'code': 'x', 'text': 'from the archive'}],
 }
 KEPT = {
     'model_calls': 21, 'total_tokens': 246836, 'prompt_tokens': 240000, 'cached_prompt_tokens': 200000,
     'calls_with_cache_report': 20, 'seconds': 64.348, 'cut_short': 'rounds', 'unverified_changes': True,
     'taint': {'source': 'search_web', 'asked': 1, 'denied': 0},
     'provider': {'notice': '注意：请求的是 a，服务商用 b 回答，本次结果可能不可靠。'},
+    'notices': [
+        {'code': 'unverified_changes', 'text': '注意：这次改了文件，但最后一次修改之后没有通过的运行，结果未经验证。'},
+        {'code': 'cut_short.rounds', 'text': '注意：这次任务用完了工具调用额度，最后的回答是额度用完后直接给出的，可能没有做完。'},
+        {'code': 'provider', 'text': '注意：请求的是 a，服务商用 b 回答，本次结果可能不可靠。'},
+    ],
 }
 
 
