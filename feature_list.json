@@ -2064,6 +2064,16 @@
         "json-answer-flag-001"
       ],
       "evidence": "Implemented by Claude 2026-12-20 (plan section 9 approved as recommended). main f08efef (57 finish fixtures), a1d7302 (loop_finish.py, behavior unchanged), 51aaac4 (second finish-gate rejection -> rejected; team-gate-reject golden changed on purpose), 59f91d2 (app/agent/notices.py, usage.notices), plus the D-127 record. init.ps1 2896 passed 31 skipped; client/check.ps1 PASS; desktop probe shows the backend text. app.js not checked in a browser. Not pushed."
+    },
+    {
+      "id": "provider-adapter-001",
+      "name": "Provider adapter: no JSON mode in the loops, format repairs per profile",
+      "description": "D-128, docs/provider_adapter_plan.md: the loops stop asking for the provider's JSON mode (only the route choice still does), the answer format repairs of D-107/D-115 move to app/agent/answer_repairs.py behind ModelProfile.answer_repairs (default off), and bench reports name the providers they ran on.",
+      "status": "done",
+      "dependencies": [
+        "finish-pipeline-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-21 (plan section 9 approved as recommended, including a controlled live run: relay with JSON mode 3/3 answers wrapped in JSON, without it 0/3; direct qwen3.8-flash 0/2). main 0cb9ab6. init.ps1 2910 passed 31 skipped; finish and loop_run fixtures unchanged. A full task with repairs off on the relay and the direct baseline (tune, k=3) not run. Not pushed."
     }
   ],
   "cleanup_2026_11_04": {

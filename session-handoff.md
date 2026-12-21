@@ -8,7 +8,7 @@
 
 - `main`：`fb9b416`（D-116 评测对比和总交接更新）及以前都已推送。之后快进合入了云端做的 `1e56891`（D-117，分支 `claude/tmp-out-link-plan`），又加了一个补核对记录的提交；这两个是否已推送以 `git status -sb` 为准，推送要用户当轮同意。
 - `handoff` 分支：2026-12-11 加了 `analysis-output-link-001` 和对应进度记录；是否已推送以 `git status -sb` 为准。
-- 进行中：无。收尾管道和统一提示 `finish-pipeline-001`（D-127，`docs/finish_pipeline_plan.md`）2026-12-20 已完成，`main` 上 `f08efef`、`a1d7302`、`51aaac4`、`59f91d2` 加记录提交，未推送；网页 `app.js` 的提示显示没有在浏览器里看过。桌面客户端 `desktop-client-001` 暂停（`partial`）：M0、M1 在 `934bae8`，下一步是 M2 面板和设置。设计审查（2026-12-20）建议的后两件事：服务商适配层、持续集成加录制回放，还没写方案。
+- 进行中：无。服务商适配 `provider-adapter-001`（D-128，`docs/provider_adapter_plan.md`）2026-12-21 已完成，`main` `0cb9ab6`，未推送：循环请求不再带 JSON 模式（中转站把回答包成 JSON 主要就是因为它），格式修正按档案 `answer_repairs` / `AGENT_ANSWER_REPAIRS` 开关、默认关；直连基线（调参集 k=3）还没跑，要授权。收尾管道和统一提示 `finish-pipeline-001`（D-127）2026-12-20 已完成并推送；网页 `app.js` 的提示显示没有在浏览器里看过。桌面客户端 `desktop-client-001` 暂停（`partial`）：M0、M1 在 `934bae8`，下一步是 M2 面板和设置。设计审查（2026-12-20）建议的第三件事：持续集成加录制回放，还没写方案。
 - 云端环境（只能读写 GitHub 仓库）：交接文件用 `git fetch origin handoff` 和 `git show origin/handoff:<文件>` 读；`init.ps1` 跑不了，改用 `PYTHONDONTWRITEBYTECODE=1 python -B -m pytest -q -p no:cacheprovider`；改动放新分支，由本机核对后合并。
 
 ### 不要动的东西
@@ -22,7 +22,7 @@
 - 用中文回复，不中英夹杂；路径、命令、代码名、提交号除外。
 - 要改代码的：先在 `docs/` 写方案（改哪些文件、测试、记录、约束，末尾列要用户定的问题），用户确认（常说“按推荐定”）后才实施。实施可以自己做，也可以交给 Gemini（`D:/tools/agy/agy.exe -p "<说明>" --model gemini-4-neon-medium --add-dir "D:/tries/agent"`，后台跑、20 分钟没日志就当卡住；做完让它清理临时文件，自己用 `git status` 核对）。用户点名才派 Codex。
 - 提交、推送、真实模型调用、下载各要用户当轮同意；以前的授权不沿用。
-- 每次改完：`init.ps1` 通过；`tests/fixtures` 不变；`data/`、`output/` 没有新文件；用户的文件不变。仓库文件用 LF。新决策写进 `main` 的 `docs/DECISIONS.md`（下一个空号 D-128；D-121～D-124 是 12-13～12-15 在别处做的，本分支没有对应条目），并在 `docs/PROJECT_HANDOVER.md` 加一行。
+- 每次改完：`init.ps1` 通过；`tests/fixtures` 不变；`data/`、`output/` 没有新文件；用户的文件不变。仓库文件用 LF。新决策写进 `main` 的 `docs/DECISIONS.md`（下一个空号 D-129；D-121～D-124 是 12-13～12-15 在别处做的，本分支没有对应条目），并在 `docs/PROJECT_HANDOVER.md` 加一行。
 - 出错时只报异常类型名，不打印异常原文或密钥（D-033）。
 - 本分支的文件工作区是 CRLF、索引里是 LF；暂存时用 `tr -d '\r' < f | git hash-object -w --no-filters --stdin` 再 `git update-index --cacheinfo 100644,<哈希>,<文件>`。`feature_list.json` 两格缩进，条目键为 `id`、`name`、`description`、`status`、`dependencies`、`evidence`；最多一个 `in_progress`，且等于 `active_feature`（没有时两边都为空）。
 

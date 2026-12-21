@@ -1102,3 +1102,10 @@
 
 - 四步各一个提交：录制 57 个收尾对照（`f08efef`）、收尾管道（`a1d7302`，行为不变）、完成门控第二次拒绝归为 `rejected`（`51aaac4`，有意改了 `team-gate-reject` 黄金对照和两个收尾对照）、统一提示（`59f91d2`，`app/agent/notices.py`、`usage.notices`），再加记录提交。都没推送。
 - 验证：`init.ps1` 2896 通过 31 跳过；`client/check.ps1` 通过；桌面自检窗口显示了假后端发来的提示文字。网页没有在浏览器里看。
+
+## 2026-12-21 服务商适配（D-128）完成
+
+- 按设计审查第二件事写了 `docs/provider_adapter_plan.md`。查代码发现循环每次请求都带 `response_format=json_object`（`RAG_JSON_MODE`，规划时代遗留）。
+- 用户“按推荐定”（含对照实验）。实验 8 次任务：中转开着 JSON 模式 3/3 回答被包成 JSON，关掉 0/3，每次少一次调用；直连 `qwen3.8-flash` 开关各 1 次，都是纯文字。
+- `main` 提交 `0cb9ab6`：只有路由要 JSON；格式修正移到 `app/agent/answer_repairs.py`，按档案开关、默认关，空回复/空壳/回声一直查；`--show-limits` 多一行；评测报告写 `providers`，比较时服务商不同会警告，`bench/README.md` 有直连基线跑法。未推送。
+- 验证：`init.ps1` 2910 通过 31 跳过；收尾对照、循环黄金文件没变；`data/`、`output/` 没有新文件。没做：修正关闭后用真实模型跑完整任务、直连基线评测。
