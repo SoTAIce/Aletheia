@@ -1,0 +1,84 @@
+{
+ "events": [
+  {
+   "result": "unwrapped",
+   "type": "answer_envelope"
+  },
+  {
+   "cited": 1,
+   "invalid": 1,
+   "result": "repair",
+   "type": "citation_check"
+  },
+  {
+   "cited": 1,
+   "invalid": 0,
+   "result": "pass",
+   "type": "citation_check"
+  }
+ ],
+ "output": {
+  "citation_problems": [],
+  "citations": [
+   {
+    "ref": 1
+   }
+  ],
+  "content": "fact [ref:1]",
+  "outcome": "succeeded",
+  "output": null,
+  "reason": null,
+  "tool_calls": []
+ },
+ "requests": [
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    }
+   ],
+   "tools": [
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  },
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    },
+    {
+     "_": "AssistantMessage",
+     "content": "{\"content\": \"fact [ref:9]\"}",
+     "tool_calls": []
+    },
+    {
+     "_": "SystemMessage",
+     "content": "HOST: your answer cites invalid reference(s): [ref:9]. Valid references in this task are: 1. Rewrite your answer using only valid [ref:n] references (or remove invalid ones). Do not call any tools and do not change other content."
+    }
+   ],
+   "tools": [
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": true
+  }
+ ],
+ "runner": {
+  "cut_short": null,
+  "format_repair_count": 1,
+  "json_answer": false,
+  "unused_turns": 0,
+  "unverified": false
+ },
+ "usage": {
+  "answer_envelope": {
+   "hollow": 0,
+   "reminded": 0,
+   "unwrapped": 1
+  }
+ }
+}

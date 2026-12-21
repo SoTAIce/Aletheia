@@ -1,0 +1,70 @@
+{
+ "events": [
+  {
+   "result": "unwrapped",
+   "type": "answer_envelope"
+  }
+ ],
+ "output": {
+  "citation_problems": [],
+  "citations": [],
+  "content": "b.py",
+  "outcome": "succeeded",
+  "output": null,
+  "reason": null,
+  "tool_calls": []
+ },
+ "requests": [
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    }
+   ],
+   "tools": [
+    "read_file",
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  },
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    },
+    {
+     "_": "AssistantMessage",
+     "content": "{\"path\": \"a.py\"}",
+     "tool_calls": []
+    },
+    {
+     "_": "SystemMessage",
+     "content": "HOST: your reply looks like the arguments of tool read_file. Call the tool, or reply with the final answer."
+    }
+   ],
+   "tools": [
+    "read_file",
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  }
+ ],
+ "runner": {
+  "cut_short": null,
+  "format_repair_count": 0,
+  "json_answer": false,
+  "unused_turns": 0,
+  "unverified": false
+ },
+ "usage": {
+  "answer_envelope": {
+   "hollow": 0,
+   "reminded": 0,
+   "unwrapped": 1
+  }
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "events": [
+  {
+   "result": "reminded",
+   "type": "answer_envelope"
+  }
+ ],
+ "output": {
+  "citation_problems": [],
+  "citations": [],
+  "content": "answer",
+  "outcome": "succeeded",
+  "output": null,
+  "reason": null,
+  "tool_calls": []
+ },
+ "requests": [
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    }
+   ],
+   "tools": [
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  },
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    },
+    {
+     "_": "AssistantMessage",
+     "content": "{\"a\": \"x\", \"b\": 1}",
+     "tool_calls": []
+    },
+    {
+     "_": "SystemMessage",
+     "content": "HOST: reply with the final answer as plain text, not wrapped in JSON."
+    }
+   ],
+   "tools": [
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  }
+ ],
+ "runner": {
+  "cut_short": null,
+  "format_repair_count": 1,
+  "json_answer": false,
+  "unused_turns": 0,
+  "unverified": false
+ },
+ "usage": {
+  "answer_envelope": {
+   "hollow": 0,
+   "reminded": 1,
+   "unwrapped": 0
+  }
+ }
+}

@@ -1,0 +1,82 @@
+{
+ "events": [
+  {
+   "result": "unwrapped",
+   "type": "answer_envelope"
+  }
+ ],
+ "output": {
+  "citation_problems": [],
+  "citations": [],
+  "content": "a.py",
+  "outcome": "succeeded",
+  "output": null,
+  "reason": null,
+  "tool_calls": [
+   "a"
+  ]
+ },
+ "requests": [
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    }
+   ],
+   "tools": [
+    "read_file",
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  },
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    },
+    {
+     "_": "AssistantMessage",
+     "content": null,
+     "tool_calls": [
+      {
+       "_": "ToolCall",
+       "arguments": {
+        "path": "a.py"
+       },
+       "call_id": "a",
+       "tool_name": "read_file"
+      }
+     ]
+    },
+    {
+     "_": "ToolMessage",
+     "call_id": "a",
+     "content": "{\"success\": true, \"content\": \"ok:read_file\", \"error\": null, \"source_refs\": []}"
+    }
+   ],
+   "tools": [
+    "read_file",
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": true
+  }
+ ],
+ "runner": {
+  "cut_short": "rounds",
+  "format_repair_count": 0,
+  "json_answer": false,
+  "unused_turns": 0,
+  "unverified": false
+ },
+ "usage": {
+  "answer_envelope": {
+   "hollow": 0,
+   "reminded": 0,
+   "unwrapped": 1
+  }
+ }
+}

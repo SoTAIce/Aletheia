@@ -1,0 +1,134 @@
+{
+ "events": [
+  {
+   "cited": 1,
+   "invalid": 1,
+   "result": "repair",
+   "type": "citation_check"
+  },
+  {
+   "cited": 1,
+   "invalid": 1,
+   "result": "flagged",
+   "type": "citation_check"
+  },
+  {
+   "errors": 1,
+   "result": "repair",
+   "type": "output_contract"
+  },
+  {
+   "errors": 0,
+   "result": "pass",
+   "type": "output_contract"
+  }
+ ],
+ "output": {
+  "citation_problems": [],
+  "citations": [],
+  "content": "{\"summary\": \"s\"}",
+  "outcome": "succeeded",
+  "output": {
+   "summary": "s"
+  },
+  "reason": null,
+  "tool_calls": []
+ },
+ "requests": [
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    }
+   ],
+   "tools": [
+    "read_file",
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  },
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    },
+    {
+     "_": "AssistantMessage",
+     "content": "x [ref:9]",
+     "tool_calls": []
+    },
+    {
+     "_": "SystemMessage",
+     "content": "HOST: your answer cites invalid reference(s): [ref:9]. Valid references in this task are: 1. Rewrite your answer using only valid [ref:n] references (or remove invalid ones). Do not call any tools and do not change other content."
+    }
+   ],
+   "tools": [
+    "read_file",
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": true
+  },
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    },
+    {
+     "_": "AssistantMessage",
+     "content": "x [ref:9]",
+     "tool_calls": []
+    },
+    {
+     "_": "SystemMessage",
+     "content": "HOST: your answer cites invalid reference(s): [ref:9]. Valid references in this task are: 1. Rewrite your answer using only valid [ref:n] references (or remove invalid ones). Do not call any tools and do not change other content."
+    },
+    {
+     "_": "AssistantMessage",
+     "content": null,
+     "tool_calls": [
+      {
+       "_": "ToolCall",
+       "arguments": {
+        "path": "a.py"
+       },
+       "call_id": "c",
+       "tool_name": "read_file"
+      }
+     ]
+    },
+    {
+     "_": "ToolMessage",
+     "call_id": "c",
+     "content": "{\"success\": false, \"content\": \"\", \"error\": \"not executed: citation repair does not allow tools\", \"source_refs\": []}"
+    },
+    {
+     "_": "SystemMessage",
+     "content": "HOST: your previous answer did not conform to the required JSON Schema:\n- /: Model response must be valid JSON: Expecting value: line 1 column 1 (char 0)\nReply with a single JSON document only, with no other text or Markdown fences, and do not call any tools."
+    }
+   ],
+   "tools": [
+    "read_file",
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": true
+  }
+ ],
+ "runner": {
+  "cut_short": null,
+  "format_repair_count": 2,
+  "json_answer": false,
+  "unused_turns": 0,
+  "unverified": false
+ },
+ "usage": {
+  "contract": {
+   "repairs": 1
+  }
+ }
+}

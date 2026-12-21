@@ -1,0 +1,52 @@
+{
+ "events": [],
+ "output": {
+  "citation_problems": [],
+  "citations": [],
+  "content": "answer",
+  "outcome": "succeeded",
+  "output": null,
+  "reason": null,
+  "tool_calls": []
+ },
+ "requests": [
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    }
+   ],
+   "tools": [
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  },
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    },
+    {
+     "_": "SystemMessage",
+     "content": "HOST: reply with the final answer as plain text, or call a tool."
+    }
+   ],
+   "tools": [
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  }
+ ],
+ "runner": {
+  "cut_short": null,
+  "format_repair_count": 1,
+  "json_answer": false,
+  "unused_turns": 0,
+  "unverified": false
+ },
+ "usage": {}
+}

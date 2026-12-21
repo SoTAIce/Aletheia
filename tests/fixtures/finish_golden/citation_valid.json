@@ -1,0 +1,46 @@
+{
+ "events": [
+  {
+   "cited": 1,
+   "invalid": 0,
+   "result": "pass",
+   "type": "citation_check"
+  }
+ ],
+ "output": {
+  "citation_problems": [],
+  "citations": [
+   {
+    "ref": 1
+   }
+  ],
+  "content": "fact [ref:1]",
+  "outcome": "succeeded",
+  "output": null,
+  "reason": null,
+  "tool_calls": []
+ },
+ "requests": [
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    }
+   ],
+   "tools": [
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  }
+ ],
+ "runner": {
+  "cut_short": null,
+  "format_repair_count": 0,
+  "json_answer": false,
+  "unused_turns": 0,
+  "unverified": false
+ },
+ "usage": {}
+}

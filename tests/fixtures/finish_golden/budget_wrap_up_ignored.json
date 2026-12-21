@@ -1,0 +1,120 @@
+{
+ "error": {
+  "message": "tool budget used up: 1 rounds, 40 calls",
+  "type": "ToolRoundLimitError"
+ },
+ "events": [],
+ "requests": [
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    }
+   ],
+   "tools": [
+    "read_file",
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  },
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    },
+    {
+     "_": "AssistantMessage",
+     "content": null,
+     "tool_calls": [
+      {
+       "_": "ToolCall",
+       "arguments": {
+        "path": "a.py"
+       },
+       "call_id": "a",
+       "tool_name": "read_file"
+      }
+     ]
+    },
+    {
+     "_": "ToolMessage",
+     "call_id": "a",
+     "content": "{\"success\": true, \"content\": \"ok:read_file\", \"error\": null, \"source_refs\": []}"
+    }
+   ],
+   "tools": [
+    "read_file",
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": true
+  },
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    },
+    {
+     "_": "AssistantMessage",
+     "content": null,
+     "tool_calls": [
+      {
+       "_": "ToolCall",
+       "arguments": {
+        "path": "a.py"
+       },
+       "call_id": "a",
+       "tool_name": "read_file"
+      }
+     ]
+    },
+    {
+     "_": "ToolMessage",
+     "call_id": "a",
+     "content": "{\"success\": true, \"content\": \"ok:read_file\", \"error\": null, \"source_refs\": []}"
+    },
+    {
+     "_": "AssistantMessage",
+     "content": null,
+     "tool_calls": [
+      {
+       "_": "ToolCall",
+       "arguments": {
+        "path": "a.py"
+       },
+       "call_id": "b",
+       "tool_name": "read_file"
+      }
+     ]
+    },
+    {
+     "_": "ToolMessage",
+     "call_id": "b",
+     "content": "{\"success\": false, \"content\": \"\", \"error\": \"not executed: the tool budget is used up\", \"source_refs\": []}"
+    },
+    {
+     "_": "SystemMessage",
+     "content": "HOST: no more tools can be called in this task. Reply now with the final answer from the results you already have, and say what is missing."
+    }
+   ],
+   "tools": [
+    "read_file",
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": true
+  }
+ ],
+ "runner": {
+  "cut_short": "rounds",
+  "format_repair_count": 0,
+  "json_answer": false,
+  "unused_turns": 0,
+  "unverified": false
+ },
+ "usage": {}
+}

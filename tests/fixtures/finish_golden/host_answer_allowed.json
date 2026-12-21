@@ -1,0 +1,44 @@
+{
+ "events": [
+  {
+   "passing_run_after_last_write": false,
+   "review_after_last_write": false,
+   "task_id": "<task>",
+   "type": "before_finish",
+   "writes": 0
+  }
+ ],
+ "output": {
+  "citation_problems": [],
+  "citations": [],
+  "content": "member says",
+  "outcome": "succeeded",
+  "output": null,
+  "reason": null,
+  "tool_calls": []
+ },
+ "requests": [
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    }
+   ],
+   "tools": [
+    "todo",
+    "ask_user",
+    "delegate"
+   ],
+   "tools_shown_only": false
+  }
+ ],
+ "runner": {
+  "cut_short": null,
+  "format_repair_count": 0,
+  "json_answer": false,
+  "unused_turns": 0,
+  "unverified": false
+ },
+ "usage": {}
+}

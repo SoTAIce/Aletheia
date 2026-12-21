@@ -1,0 +1,88 @@
+{
+ "error": {
+  "message": "The model returned no answer",
+  "type": "StepFormatError"
+ },
+ "events": [
+  {
+   "result": "hollow",
+   "type": "answer_envelope"
+  },
+  {
+   "result": "hollow",
+   "type": "answer_envelope"
+  }
+ ],
+ "requests": [
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    }
+   ],
+   "tools": [
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  },
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    },
+    {
+     "_": "SystemMessage",
+     "content": "HOST: reply with the final answer as plain text, or call a tool."
+    }
+   ],
+   "tools": [
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  },
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    },
+    {
+     "_": "SystemMessage",
+     "content": "HOST: reply with the final answer as plain text, or call a tool."
+    },
+    {
+     "_": "AssistantMessage",
+     "content": "{}",
+     "tool_calls": []
+    },
+    {
+     "_": "SystemMessage",
+     "content": "HOST: your reply was an empty JSON object. Reply with the final answer as plain text, not JSON."
+    }
+   ],
+   "tools": [
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  }
+ ],
+ "runner": {
+  "cut_short": null,
+  "format_repair_count": 2,
+  "json_answer": false,
+  "unused_turns": 0,
+  "unverified": false
+ },
+ "usage": {
+  "answer_envelope": {
+   "hollow": 2,
+   "reminded": 0,
+   "unwrapped": 0
+  }
+ }
+}

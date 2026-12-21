@@ -1,0 +1,73 @@
+{
+ "events": [],
+ "output": {
+  "citation_problems": [],
+  "citations": [],
+  "content": "done",
+  "outcome": "succeeded",
+  "output": null,
+  "reason": null,
+  "tool_calls": [
+   "c"
+  ]
+ },
+ "requests": [
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    }
+   ],
+   "tools": [
+    "edit_file",
+    "run_tests",
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": false
+  },
+  {
+   "messages": [
+    {
+     "_": "UserMessage",
+     "content": "<context>"
+    },
+    {
+     "_": "AssistantMessage",
+     "content": null,
+     "tool_calls": [
+      {
+       "_": "ToolCall",
+       "arguments": {
+        "path": "a.py"
+       },
+       "call_id": "c",
+       "tool_name": "edit_file"
+      }
+     ]
+    },
+    {
+     "_": "ToolMessage",
+     "call_id": "c",
+     "content": "{\"success\": true, \"content\": \"ok:edit_file\", \"error\": null, \"source_refs\": []}"
+    }
+   ],
+   "tools": [
+    "edit_file",
+    "run_tests",
+    "todo",
+    "ask_user"
+   ],
+   "tools_shown_only": true
+  }
+ ],
+ "runner": {
+  "cut_short": "rounds",
+  "format_repair_count": 0,
+  "json_answer": false,
+  "unused_turns": 0,
+  "unverified": true
+ },
+ "usage": {}
+}
