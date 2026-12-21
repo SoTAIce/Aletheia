@@ -22,9 +22,10 @@ from app.agent.step_models import (
     ModelTurn, StepExecutionContext, StepOutcome, StepRunOutput, SystemMessage, ToolCall, ToolDefinition,
     ToolMessage, ToolResult, ToolsShownOnly, UserMessage, TOOL_LIST_SOURCE,
 )
+from app.agent.loop_finish import FinishPipeline, Retry
 from app.agent.loop_stall import STALL_REMINDER, STALL_WRAP_UP, UNCHANGED_FIELD, StallWatch, unchanged_note
 from app.agent.side_effects import is_side_effect
-from app.agent.step_runner import (StepBudgetError, StepContractError, StepFormatError, StepModelError, StepRunError,
+from app.agent.step_runner import (StepBudgetError, StepContractError, StepModelError, StepRunError,
                                    StepRunnerContractError,
                                    StepTimeoutError, StepToolError, ToolRoundLimitError)
 from app.agent.team.diagnostics import failure_details, failure_types
@@ -471,7 +472,7 @@ class AgentLoopRunner:
             system += '\n\n' + self._tool_loading.system_note()
         messages = [SystemMessage(system), UserMessage(_context_message(context))]
         calls, results, refs, seen = [], [], [], set()
-        rounds = arg_repairs = unavailable_replies = empty_replies = prior_calls = tool_raises = 0
+        rounds = arg_repairs = unavailable_replies = prior_calls = tool_raises = 0
         restored = self._store.take(context) if self._store is not None else None
         if restored is not None:
             # Continue the stopped loop: the answer is the result of its ask_user call.
@@ -482,14 +483,8 @@ class AgentLoopRunner:
                 {'success': True, 'content': answer, 'error': None, 'source_refs': []}, ensure_ascii=False)))
             self._refuse(messages, paused.skipped, 'not executed: the user was asked first; call it again if needed')
         wrap_up_sent = False
-        finish_rejected = False
-        reminded = False
-        tool_args_reminded = False
-        envelope_reminded = False
-        citation_repaired = False
-        citation_pending = False
-        previous_citation_answer = None
-        contract_repaired = False
+        finish = FinishPipeline(self, context, options)
+        state = finish.state
         self.unverified = False
         self.cut_short = None
         self.json_answer = False
@@ -508,7 +503,7 @@ class AgentLoopRunner:
                 shown = [t for t in self._host_tools.values() if t.offer is None or t.offer(rounds, options)]
                 tools = offered + controls + tuple(t.definition for t in shown) + call_tool_defs
                 names = {d.name for d in offered} | {t.definition.name for t in shown} | call_tool_names
-            request_tools = ToolsShownOnly(tools) if (spent or contract_repaired or citation_pending) else tools
+            request_tools = ToolsShownOnly(tools) if (spent or state.contract_repaired or state.citation_pending) else tools
             request_messages = messages
             if self._tool_loading is not None:
                 volatile = self._tool_loading.volatile_message()
@@ -519,32 +514,19 @@ class AgentLoopRunner:
             try:
                 turn = await self._generate(request_messages, request_tools, refs)
             except StepModelError as exc:
-                if contract_repaired and isinstance(exc.__cause__, ModelToolArgumentsError):
+                if state.contract_repaired and isinstance(exc.__cause__, ModelToolArgumentsError):
                     # A tool call in the repair turn, even a malformed one, ends the one repair (D-093);
                     # any other model failure keeps its own kind.
                     self._contract_event('fail', 1)
                     raise StepContractError('Model attempted a tool call during output contract repair',
                                             tuple(refs)) from exc
-                if citation_pending and isinstance(exc.__cause__, ModelToolArgumentsError):
+                if state.citation_pending and isinstance(exc.__cause__, ModelToolArgumentsError):
                     # Malformed tool call during citation repair: deliver previous answer flagged (D-098).
-                    citation_pending = False
-                    text = previous_citation_answer
-                    cited_entries, invalid_refs = self._resolve_citations(text)
-                    self._citation_event('flagged', len(cited_entries) + len(invalid_refs), len(invalid_refs))
-                    if self._output_contract is not None:
-                        checked = self._output_contract.check(text)
-                        if checked.ok:
-                            self._contract_event('pass', 0)
-                            return self._output(checked.text, StepOutcome.SUCCEEDED, None, calls, results, refs,
-                                                output=checked.value, citations=cited_entries,
-                                                citation_problems=invalid_refs)
-                        contract_repaired = True
-                        self.format_repair_count += 1
-                        self._contract_event('repair', len(checked.errors))
-                        messages.append(SystemMessage(self._output_contract.repair_instruction(checked.errors)))
+                    verdict = finish.deliver_flagged()
+                    if isinstance(verdict, Retry):
+                        messages.extend(verdict.messages)
                         continue
-                    return self._output(text, StepOutcome.SUCCEEDED, None, calls, results, refs,
-                                        citations=cited_entries, citation_problems=invalid_refs)
+                    return self._accepted(verdict, calls, results, refs)
                 if not isinstance(exc.__cause__, ModelToolArgumentsError) or arg_repairs >= _REPAIRS:
                     raise
                 arg_repairs += 1
@@ -561,140 +543,14 @@ class AgentLoopRunner:
                                                if isinstance(c, ToolCall)])
 
             if not turn.tool_calls:
-                text = (turn.content or '').strip()
-                echoed = bool(text) and _context_echo(text, context)
-                if echoed:
-                    # The task context sent back counts as an empty reply (D-119), in every state.
-                    self._envelope_event('echo')
-                    text = ''
-                if not text:
-                    if contract_repaired:
-                        self._contract_event('fail', 1)
-                        raise StepContractError('Model returned no answer during output contract repair', tuple(refs))
-                    if citation_pending and previous_citation_answer is not None:
-                        citation_pending = False
-                        text = previous_citation_answer
-                        cited_entries, invalid_refs = self._resolve_citations(text)
-                        self._citation_event('flagged', len(cited_entries) + len(invalid_refs), len(invalid_refs))
-                        if self._output_contract is not None:
-                            checked = self._output_contract.check(text)
-                            if checked.ok:
-                                self._contract_event('pass', 0)
-                                return self._output(checked.text, StepOutcome.SUCCEEDED, None, calls, results, refs,
-                                                    output=checked.value, citations=cited_entries,
-                                                    citation_problems=invalid_refs)
-                            contract_repaired = True
-                            self.format_repair_count += 1
-                            self._contract_event('repair', len(checked.errors))
-                            messages.append(SystemMessage(self._output_contract.repair_instruction(checked.errors)))
-                            continue
-                        return self._output(text, StepOutcome.SUCCEEDED, None, calls, results, refs,
-                                            citations=cited_entries, citation_problems=invalid_refs)
-                    if empty_replies >= _REPAIRS:
-                        raise StepFormatError('The model returned no answer', tuple(refs))
-                    empty_replies += 1
-                    self.format_repair_count += 1
-                    messages.append(SystemMessage(
-                        _ECHO_REMINDER if echoed
-                        else 'HOST: reply with the final answer as plain text, or call a tool.'))
+                verdict = await finish.check(turn, refs=refs, request_tools=request_tools, tools=tools,
+                                             results=results, spent=spent)
+                if isinstance(verdict, Retry):
+                    if verdict.keep_reply:
+                        messages.append(turn.to_assistant_message())
+                    messages.extend(verdict.messages)
                     continue
-                if not tool_args_reminded and not isinstance(request_tools, ToolsShownOnly):
-                    matched_tool = _tool_args_match(text, tools)
-                    if matched_tool is not None:
-                        tool_args_reminded = True
-                        messages.append(turn.to_assistant_message())
-                        messages.append(SystemMessage(
-                            f'HOST: your reply looks like the arguments of tool {matched_tool}. '
-                            'Call the tool, or reply with the final answer.'))
-                        continue
-                self.json_answer = False
-                if self._output_contract is None and not _expects_json(context):
-                    env_kind, inner = _answer_envelope(text)
-                    if env_kind == 'hollow':
-                        self._envelope_event('hollow')
-                        if empty_replies >= _REPAIRS:
-                            raise StepFormatError('The model returned no answer', tuple(refs))
-                        empty_replies += 1
-                        self.format_repair_count += 1
-                        messages.append(turn.to_assistant_message())
-                        messages.append(SystemMessage(
-                            'HOST: your reply was an empty JSON object. Reply with the final answer '
-                            'as plain text, not JSON.'))
-                        continue
-                    if env_kind == 'single':
-                        self._envelope_event('unwrapped')
-                        text = inner
-                    elif env_kind == 'other' and not envelope_reminded:
-                        envelope_reminded = True
-                        self._envelope_event('reminded')
-                        self.format_repair_count += 1
-                        messages.append(turn.to_assistant_message())
-                        messages.append(SystemMessage(
-                            'HOST: reply with the final answer as plain text, not wrapped in JSON.'))
-                        continue
-                    elif env_kind == 'other':
-                        # Still a JSON object after the reminder: kept as it is, and flagged (D-125).
-                        self._envelope_event('kept')
-                        self.json_answer = True
-                decision = await self._before_finish(context)
-                if not decision.allow:
-                    if finish_rejected:
-                        from app.agent.team.models import TeamError
-                        raise TeamError('team acceptance gate not met')
-                    finish_rejected = True
-                    messages.append(turn.to_assistant_message())
-                    messages.append(SystemMessage('HOST: ' + decision.reason))
-                    continue
-                if options.remind_to_run and _changed_without_passing_run(results):
-                    if not reminded and not spent and not contract_repaired and not citation_pending:
-                        # Once: the second answer finishes, marked unverified (D-087).
-                        reminded = True
-                        messages.append(turn.to_assistant_message())
-                        messages.append(SystemMessage(REMIND_TO_RUN))
-                        continue
-                    self.unverified = True
-                cited_entries, invalid_refs = (), ()
-                if self._check_citations:
-                    from app.agent.citations import citation_repair_instruction, cited_refs
-                    cited = cited_refs(text)
-                    if cited or citation_pending:
-                        cited_entries, invalid_refs = self._resolve_citations(text)
-                        if not invalid_refs:
-                            citation_pending = False
-                            self._citation_event('pass', len(cited), 0)
-                        elif not citation_repaired and not contract_repaired:
-                            citation_repaired = True
-                            citation_pending = True
-                            previous_citation_answer = text
-                            self.format_repair_count += 1
-                            self._citation_event('repair', len(cited), len(invalid_refs))
-                            messages.append(turn.to_assistant_message())
-                            ledger = self._ledger()
-                            valid_refs = ledger.valid() if ledger is not None else set()
-                            messages.append(SystemMessage(citation_repair_instruction(invalid_refs, valid_refs)))
-                            continue
-                        else:
-                            citation_pending = False
-                            self._citation_event('flagged', len(cited), len(invalid_refs))
-                parsed_output = None
-                if self._output_contract is not None:
-                    checked = self._output_contract.check(text)
-                    if checked.ok:
-                        self._contract_event('pass', 0)
-                        text = checked.text
-                        parsed_output = checked.value
-                    elif not contract_repaired:
-                        contract_repaired = True
-                        self.format_repair_count += 1
-                        self._contract_event('repair', len(checked.errors))
-                        messages.append(turn.to_assistant_message())
-                        messages.append(SystemMessage(self._output_contract.repair_instruction(checked.errors)))
-                        continue
-                    else:
-                        self._contract_event('fail', len(checked.errors))
-                        raise StepContractError('Final answer did not conform to the output schema', tuple(refs))
-                return self._output(text, StepOutcome.SUCCEEDED, None, calls, results, refs,
-                                    output=parsed_output, citations=cited_entries, citation_problems=invalid_refs)
+                return self._accepted(verdict, calls, results, refs)
 
             batch = set()
             for call in turn.tool_calls:
@@ -706,33 +562,20 @@ class AgentLoopRunner:
             seen |= batch
             messages.append(turn.to_assistant_message())
 
-            if contract_repaired:
+            if state.contract_repaired:
                 # One repair chance only: never execute tools during contract repair (D-093).
                 self._refuse(messages, turn.tool_calls, 'not executed: output contract repair does not allow tools')
                 self._contract_event('fail', 1)
                 raise StepContractError('Model called tools during output contract repair', tuple(refs))
 
-            if citation_pending:
+            if state.citation_pending:
                 # Never execute tools during citation repair; deliver the previous answer flagged (D-098).
                 self._refuse(messages, turn.tool_calls, 'not executed: citation repair does not allow tools')
-                citation_pending = False
-                text = previous_citation_answer
-                cited_entries, invalid_refs = self._resolve_citations(text)
-                self._citation_event('flagged', len(cited_entries) + len(invalid_refs), len(invalid_refs))
-                if self._output_contract is not None:
-                    checked = self._output_contract.check(text)
-                    if checked.ok:
-                        self._contract_event('pass', 0)
-                        return self._output(checked.text, StepOutcome.SUCCEEDED, None, calls, results, refs,
-                                            output=checked.value, citations=cited_entries,
-                                            citation_problems=invalid_refs)
-                    contract_repaired = True
-                    self.format_repair_count += 1
-                    self._contract_event('repair', len(checked.errors))
-                    messages.append(SystemMessage(self._output_contract.repair_instruction(checked.errors)))
+                verdict = finish.deliver_flagged()
+                if isinstance(verdict, Retry):
+                    messages.extend(verdict.messages)
                     continue
-                return self._output(text, StepOutcome.SUCCEEDED, None, calls, results, refs,
-                                    citations=cited_entries, citation_problems=invalid_refs)
+                return self._accepted(verdict, calls, results, refs)
 
             if spent:
                 if wrap_up_sent:
@@ -796,14 +639,10 @@ class AgentLoopRunner:
                         raise StepRunnerContractError('host tool must return HostToolResult')
                     messages.append(ToolMessage(call.call_id, reply.content))
                     if reply.answer is not None:
-                        decision = await self._before_finish(context)
-                        if decision.allow:
+                        rejected = await finish.gate()
+                        if rejected is None:
                             return self._output(reply.answer, StepOutcome.SUCCEEDED, None, calls, results, refs)
-                        if finish_rejected:
-                            from app.agent.team.models import TeamError
-                            raise TeamError('team acceptance gate not met')
-                        finish_rejected = True
-                        messages.append(SystemMessage('HOST: ' + decision.reason))
+                        messages.append(rejected)
                     continue
                 if self._tool_loading is not None and call.tool_name in call_tool_names:
                     resolved_call, problem = self._tool_loading.resolve_call(call)
@@ -876,6 +715,10 @@ class AgentLoopRunner:
         for call in tool_calls:
             messages.append(ToolMessage(call.call_id, json.dumps(
                 {'success': False, 'content': '', 'error': error, 'source_refs': []}, ensure_ascii=False)))
+
+    def _accepted(self, verdict, calls, results, refs):
+        return self._output(verdict.text, StepOutcome.SUCCEEDED, None, calls, results, refs,
+                            output=verdict.output, citations=verdict.citations, citation_problems=verdict.problems)
 
     def _output(self, content, outcome, reason, calls, results, refs, *, output=None,
                 citations=(), citation_problems=()):
