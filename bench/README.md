@@ -112,6 +112,7 @@
 - 两种口径：**只计智能体**（去掉 `attribution` 是 `provider`、`grader` 的运行，和 `agent_pass_rate` 一致）是主结论；**全部运行**另起一行。某题在一边没有可计的运行，就只从前一种口径里去掉。D-086 以前的报告没有 `attribution`，两种口径相同。
 - 平均差的 95% 区间用两层重抽样（先抽题，再在题里抽运行）；p 值是按题翻转正负号的置换检验（非零差值不多于 16 道时精确计算）；另给两边每题分数的相关、B 好 / A 好 / 打平的题数，以及两边全过、全错的题数（这些题对比较没有贡献）。
 - 两边服务商状态（D-079）出现过的种类不同时警告；旧报告写“未记录”。回答模型被替换的次数也列出来（D-107）。
+- 两份报告的 `providers` 不同（档案、接口主机、模型名、JSON 模式或回答修正开关）时警告（D-128）；一份有、一份没有也算不同。
 
 怎么读：
 
@@ -119,6 +120,19 @@
 - “分不开”时给一个粗估：按这次每题差值的波动，要分辨 `--target` 那么大的差别大约要多少道题。这是正态近似，题少时偏乐观，只作参考。加每题次数只能压低题内的随机波动，压不低题和题之间的差别；全过、全错的题多，说明该加题而不是加次数。
 - 先看平均差和区间，再看 p 值。配对比较只说明“这批题上谁更好”，不代表泛化。
 - 输出只由数字、题目编号、模式名和固定文字组成，不读、不输出答案或其他原文。
+
+## 服务商和直连基线（D-128）
+
+每份报告头部的 `providers` 列出这次用到的模型档案：档案名、接口的主机名（不含路径和密钥）、模型名、`json_mode` 和 `answer_repairs`。
+
+`.env` 配了中转站（`AGENT_MODEL_BASE_URL`）时，不改文件也能跑阿里云直连基线：只在这个进程里清空单独地址和密钥，再指定直连模型。环境变量优先于 `.env`：
+
+```powershell
+$env:AGENT_MODEL_BASE_URL=''; $env:AGENT_MODEL_API_KEY=''; $env:AGENT_MODEL='qwen3.8-flash'
+.venv/Scripts/python.exe -m bench.run_bench --split tune --modes single --runs 3 --max-runs 40 --confirm-live --out output/直连基线.json
+```
+
+跑完关掉这个 PowerShell 窗口，或者用 `Remove-Item Env:AGENT_MODEL_BASE_URL, Env:AGENT_MODEL_API_KEY, Env:AGENT_MODEL` 恢复。直连和中转的报告用 `bench.compare` 比较时会出现“服务商不同”的警告，这时比较的是服务商而不是改动。
 
 ## 判定口径
 

@@ -7,7 +7,9 @@
 #   temperature, json_mode.
 # Never taken from .env (they belong to one model and provider): enable_thinking (left out = not
 #   sent), prompt_cache_key (left out = false), input_price_per_million, output_price_per_million
-#   (left out = no cost estimate), accepted_models (left out = none), on_model_mismatch (left out = "warn").
+#   (left out = no cost estimate), accepted_models (left out = none), on_model_mismatch (left out = "warn"),
+#   answer_repairs (left out = false; repairs of JSON-wrapped answers, D-128).
+# json_mode only applies to calls that want a JSON reply (the route choice); the loops never use it.
 
 [profiles.main]
 base_url = "https://relay.example.com/v1"
@@ -17,6 +19,7 @@ context_tokens = 128000
 prompt_cache_key = true
 # accepted_models = ["relay-model-name"]
 # on_model_mismatch = "warn"   # "warn" (default) or "stop"
+# answer_repairs = true        # only for a provider that still wraps answers in JSON
 
 [profiles.cheap]
 base_url = "https://cheap.example.com/v1"

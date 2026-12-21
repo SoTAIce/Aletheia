@@ -20,20 +20,21 @@ def _settings(**kw):
     return Settings(_env_file=None, **fields)
 
 
-def _old_model(client, s, cache_key):
-    """The construction in rag_agent_service._base_models before 4d-1, kept verbatim as the reference."""
+def _old_model(client, s, cache_key, json_mode=None):
+    """The construction in rag_agent_service._base_models before 4d-1, kept verbatim as the reference.
+    json_mode=False is the loop's request since D-128, which never asks for the JSON mode."""
     if not (s.agent_model_base_url and s.agent_model_prompt_cache_key):
         cache_key = None
     model_name = s.agent_model or s.rag_model
     return OpenAICompatibleToolCallingModel(
-        client, model_name, temperature=0, json_mode=s.rag_json_mode,
+        client, model_name, temperature=0, json_mode=s.rag_json_mode if json_mode is None else json_mode,
         enable_thinking=None if s.agent_model_base_url else s.rag_enable_thinking,
         max_output_tokens=s.context_output_tokens, prompt_cache_key=cache_key)
 
 
-def _new_model(client, s, cache_key):
+def _new_model(client, s, cache_key, wants_json=True):
     profile = s.agent_model_profile
-    return profile_model(client, profile, cache_key if profile.prompt_cache_key else None)
+    return profile_model(client, profile, cache_key if profile.prompt_cache_key else None, wants_json=wants_json)
 
 
 async def _request(build, s):
@@ -62,7 +63,12 @@ SEPARATE = {'agent_model_base_url': 'https://relay.test/v1', 'agent_model_api_ke
 async def test_the_profile_sends_the_same_request_bytes_as_before(separate, thinking, json_mode, cache_flag):
     s = _settings(**(SEPARATE if separate else {}), rag_enable_thinking=thinking, rag_json_mode=json_mode,
                   agent_model_prompt_cache_key=cache_flag, context_output_tokens=4096)
+    # A call that wants JSON (the route choice) sends what every call sent before D-128 ...
     assert await _request(_new_model, s) == await _request(_old_model, s)
+    # ... and the loop's calls send the same without the JSON mode.
+    loop = await _request(lambda c, s, k: _new_model(c, s, k, wants_json=False), s)
+    assert loop == await _request(lambda c, s, k: _old_model(c, s, k, json_mode=False), s)
+    assert b'response_format' not in loop[0][2]
 
 
 def test_the_default_profile_follows_the_settings():

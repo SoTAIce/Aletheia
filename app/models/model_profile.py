@@ -44,6 +44,7 @@ class ModelProfile:
     output_price_per_million: float | None = None
     accepted_models: tuple[str, ...] = () # response model names accepted without warning (D-107)
     on_model_mismatch: str = 'warn'       # 'warn' or 'stop' when response model is not accepted
+    answer_repairs: bool = False          # format repairs of JSON-wrapped answers (D-107, D-115; D-128)
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not _NAME.match(self.name):
@@ -61,8 +62,9 @@ class ModelProfile:
             raise ValueError('timeout_seconds must be finite and positive')
         if self.temperature is not None and (not _finite(self.temperature) or not 0 <= self.temperature <= 2):
             raise ValueError('temperature must be between 0 and 2 or None')
-        if type(self.json_mode) is not bool or type(self.prompt_cache_key) is not bool:
-            raise TypeError('json_mode and prompt_cache_key must be bools')
+        if (type(self.json_mode) is not bool or type(self.prompt_cache_key) is not bool
+                or type(self.answer_repairs) is not bool):
+            raise TypeError('json_mode, prompt_cache_key and answer_repairs must be bools')
         if self.enable_thinking is not None and type(self.enable_thinking) is not bool:
             raise TypeError('enable_thinking must be a bool or None')
         for field in ('input_price_per_million', 'output_price_per_million'):

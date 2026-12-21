@@ -515,12 +515,16 @@ class OpenAICompatibleToolCallingModel:
         return ModelTurn(content=content, tool_calls=tool_calls)
 
 
-def profile_model(client, profile, prompt_cache_key: str | None = None) -> OpenAICompatibleToolCallingModel:
+def profile_model(client, profile, prompt_cache_key: str | None = None, *,
+                  wants_json: bool = False) -> OpenAICompatibleToolCallingModel:
     """The model a profile describes, on an already open client (stage 4d-1). The cache key is
-    sent only when the profile supports it (D-057); usage is booked to the profile (4d-2)."""
+    sent only when the profile supports it (D-057); usage is booked to the profile (4d-2).
+
+    The caller says whether its calls want a JSON reply (D-128): only then is the provider's JSON
+    mode used, and only when the profile enables it. The loops want plain text and never ask."""
     model = OpenAICompatibleToolCallingModel(
         client, profile.model, temperature=profile.temperature,
-        json_mode=profile.json_mode,
+        json_mode=wants_json and profile.json_mode,
         enable_thinking=profile.enable_thinking,
         max_output_tokens=profile.max_output_tokens,
         prompt_cache_key=prompt_cache_key if profile.prompt_cache_key else None,

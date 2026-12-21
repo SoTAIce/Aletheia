@@ -16,6 +16,12 @@ from app.models.taskstate import (
 # 运行时钉住的工具清单来源名，规划器要用；带原生工具定义的请求不需要它。
 TOOL_LIST_SOURCE = 'available_tools'
 
+# Context fields in the order sent: stable ones first, for the provider's prompt cache (D-057).
+# available_tools is left out: the same tools are sent as native tool definitions.
+CONTEXT_FIELDS = ('task_id', 'active_goal', 'constraints', 'pinned_contexts', 'resolved_questions',
+                  'intermediate_results', 'last_observation', 'open_question')
+
+
 @dataclass(frozen = True, slots = True)
 class StepExecutionContext:
     task_id: str

@@ -239,6 +239,8 @@ def compare(report_a, report_b, mode_a=None, mode_b=None, target=0.10, seed=0,
         warnings.append('比较的题里有留出集：留出集只在改进定稿后看，不能据此改提示词或规则（D-035）。')
     if set(a['provider_state_counts']) != set(b['provider_state_counts']):
         warnings.append('两边的服务商状态分布不同，结果可能受中转站影响，不宜直接比较（D-079）。')
+    if report_a.get('providers') != report_b.get('providers'):
+        warnings.append('两份报告用的服务商不同（档案、主机、模型或回答修正开关），不能直接比较（D-128）。')
     runs_a = {len(a['by_task'][t]['all']) for t in common}
     runs_b = {len(b['by_task'][t]['all']) for t in common}
     same_runs = runs_a == runs_b and len(runs_a) == 1

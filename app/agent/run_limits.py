@@ -48,6 +48,7 @@ class RunLimits:
     summary_context_tokens: int | None = None
     accepted_models: tuple[str, ...] = ()
     on_model_mismatch: str = 'warn'
+    answer_repairs: bool = False
 
     @classmethod
     def current(cls, *, loop=None, team=None, explore=None, max_executions=16,
@@ -76,7 +77,8 @@ class RunLimits:
                    settings.blocked_task_ttl_seconds,
                    settings.web_run_max_tokens, settings.web_run_max_seconds,
                    summary_profile, summary_context_tokens,
-                   default_profile.accepted_models, default_profile.on_model_mismatch)
+                   default_profile.accepted_models, default_profile.on_model_mismatch,
+                   default_profile.answer_repairs)
 
     def deadlines(self) -> dict[str, float]:
         """The task deadline of each mode that can run."""
@@ -159,6 +161,7 @@ class RunLimits:
             ('单次调用', '模型调用失败后的重试', retry_policy()),
             ('单次调用', '认可的替换模型', ', '.join(self.accepted_models) if self.accepted_models else '无'),
             ('单次调用', '换模型时', '停止' if self.on_model_mismatch == 'stop' else '提示'),
+            ('单次调用', '回答格式修正（AGENT_ANSWER_REPAIRS）', '开' if self.answer_repairs else '关'),
             ('单次调用', '选择执行模式的调用时限', seconds(self.route_seconds)),
             ('单次调用', '每个门控的时限', seconds(self.gate_seconds)),
             ('批处理', '每项默认令牌预算（--item-max-tokens）', f'{DEFAULT_ITEM_MAX_TOKENS:,}'),

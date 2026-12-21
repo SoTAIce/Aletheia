@@ -636,6 +636,21 @@ def purpose_headline(table):
     return lines
 
 
+def providers(settings=None) -> list[dict]:
+    """The model profiles this run used (D-128): profile name, endpoint host, model name and the two
+    format switches. Only the host of the endpoint is kept, never its path or key."""
+    from urllib.parse import urlsplit
+    from app.models.model_profile import ModelProfileError
+    if settings is None:
+        from app.config import config as settings
+    try:
+        used = settings.model_profiles().used()
+    except ModelProfileError:
+        return []
+    return [{'profile': p.name, 'host': urlsplit(p.base_url).hostname or '', 'model': p.model,
+             'json_mode': p.json_mode, 'answer_repairs': p.answer_repairs} for p in used]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--tasks', nargs='+', default=['all'])
@@ -696,7 +711,8 @@ def main(argv=None):
         for path in _pycache_dirs() - before:
             _rmtree(path)
     by_split = split_summary(rows)
-    report = {'plan': plan, 'headline': headline(rows, by_split), 'rows': rows, 'summary': summary(rows),
+    report = {'plan': plan, 'providers': providers(), 'headline': headline(rows, by_split), 'rows': rows,
+              'summary': summary(rows),
               'by_split': by_split, 'by_provider_state': state_summary(rows),
               'provider_state_counts': provider_state_counts(rows),
               'response_model_counts': response_model_counts(rows),

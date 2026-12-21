@@ -5,8 +5,8 @@ The reply passes these checks in order; each either lets it through (possibly ch
 model to try again once (Retry), accepts it (Accept) or fails the step by raising:
 
 1 echo and empty replies (D-119): the task context sent back counts as an empty reply
-2 a reply that looks like a tool's arguments (D-107)
-3 a JSON envelope around the answer (D-115, D-125)
+2 a reply that looks like a tool's arguments (D-107); a format repair
+3 a JSON envelope around the answer (D-115, D-125); the empty object always, the rest a format repair
 4 the finish gate: the team's acceptance and the run's before_finish hooks
 5 the reminder to run the tests after a change (D-087)
 6 citations (D-098)
@@ -14,19 +14,20 @@ model to try again once (Retry), accepts it (Accept) or fails the step by raisin
 
 FinishState holds what the checks remember between replies of one run. deliver_flagged is the one
 way out of an interrupted citation repair: the previous answer, flagged, through the contract only.
-The behavior is recorded in tests/fixtures/finish_golden/ (tests/test_finish_pipeline.py).
+Format repairs run only when the model's profile turns them on (D-128, app/agent/answer_repairs.py);
+off, a JSON reply is kept as it is and flagged. The behavior is recorded in tests/fixtures/finish_golden/
+(tests/test_finish_pipeline.py).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from app.agent.answer_repairs import (ECHO_REMINDER, EMPTY_REMINDER, ENVELOPE_REMINDER, HOLLOW_REMINDER,
+                                     answer_envelope, context_echo, expects_json, format_repairs_on,
+                                     tool_args_match, tool_args_reminder)
 from app.agent.step_models import SystemMessage, ToolsShownOnly
 from app.agent.step_runner import StepContractError, StepFinishRejectedError, StepFormatError
-
-_EMPTY_REMINDER = 'HOST: reply with the final answer as plain text, or call a tool.'
-_HOLLOW_REMINDER = 'HOST: your reply was an empty JSON object. Reply with the final answer as plain text, not JSON.'
-_ENVELOPE_REMINDER = 'HOST: reply with the final answer as plain text, not wrapped in JSON.'
 
 
 @dataclass(slots=True)
@@ -77,6 +78,7 @@ class FinishPipeline:
     def __init__(self, runner, context, options):
         self._runner, self._context, self._options = runner, context, options
         self.state = FinishState()
+        self._format_repairs = format_repairs_on(getattr(runner, '_model', None))
 
     def _repair(self):
         self._runner.format_repair_count += 1
@@ -95,9 +97,9 @@ class FinishPipeline:
     # ---- 1 echo and empty replies ----
 
     async def _empty(self, answer, *, refs, **_):
-        from app.agent.agent_loop import _ECHO_REMINDER, _REPAIRS, _context_echo
+        from app.agent.agent_loop import _REPAIRS
         runner, state = self._runner, self.state
-        answer.echoed = bool(answer.text) and _context_echo(answer.text, self._context)
+        answer.echoed = bool(answer.text) and context_echo(answer.text, self._context)
         if answer.echoed:
             # The task context sent back counts as an empty reply (D-119), in every state.
             runner._envelope_event('echo')
@@ -113,37 +115,44 @@ class FinishPipeline:
             raise StepFormatError('The model returned no answer', tuple(refs))
         state.empty_replies += 1
         self._repair()
-        return Retry((SystemMessage(_ECHO_REMINDER if answer.echoed else _EMPTY_REMINDER),), keep_reply=False)
+        return Retry((SystemMessage(ECHO_REMINDER if answer.echoed else EMPTY_REMINDER),), keep_reply=False)
 
     # ---- 2 a reply that looks like tool arguments ----
 
     async def _tool_args(self, answer, *, request_tools, tools, **_):
-        from app.agent.agent_loop import _tool_args_match
-        if self.state.tool_args_reminded or isinstance(request_tools, ToolsShownOnly):
+        from app.agent.agent_loop import CONTROL_TOOLS
+        if (not self._format_repairs or self.state.tool_args_reminded
+                or isinstance(request_tools, ToolsShownOnly)):
             return None
-        matched_tool = _tool_args_match(answer.text, tools)
+        matched_tool = tool_args_match(answer.text, tools, CONTROL_TOOLS)
         if matched_tool is None:
             return None
         self.state.tool_args_reminded = True
-        return Retry((SystemMessage(f'HOST: your reply looks like the arguments of tool {matched_tool}. '
-                                    'Call the tool, or reply with the final answer.'),))
+        return Retry((SystemMessage(tool_args_reminder(matched_tool)),))
 
     # ---- 3 JSON envelope ----
 
     async def _envelope(self, answer, *, refs, **_):
-        from app.agent.agent_loop import _REPAIRS, _answer_envelope, _expects_json
+        from app.agent.agent_loop import _REPAIRS
         runner, state = self._runner, self.state
         runner.json_answer = False
-        if runner._output_contract is not None or _expects_json(self._context):
+        if runner._output_contract is not None or expects_json(self._context):
             return None
-        kind, inner = _answer_envelope(answer.text)
+        kind, inner = answer_envelope(answer.text)
         if kind == 'hollow':
             runner._envelope_event('hollow')
             if state.empty_replies >= _REPAIRS:
                 raise StepFormatError('The model returned no answer', tuple(refs))
             state.empty_replies += 1
             self._repair()
-            return Retry((SystemMessage(_HOLLOW_REMINDER),))
+            return Retry((SystemMessage(HOLLOW_REMINDER),))
+        if kind == 'plain':
+            return None
+        if not self._format_repairs:
+            # Format repairs off (D-128): any JSON object is kept as it is, and flagged (D-125).
+            runner._envelope_event('kept')
+            runner.json_answer = True
+            return None
         if kind == 'single':
             runner._envelope_event('unwrapped')
             answer.text = inner
@@ -151,7 +160,7 @@ class FinishPipeline:
             state.envelope_reminded = True
             runner._envelope_event('reminded')
             self._repair()
-            return Retry((SystemMessage(_ENVELOPE_REMINDER),))
+            return Retry((SystemMessage(ENVELOPE_REMINDER),))
         elif kind == 'other':
             # Still a JSON object after the reminder: kept as it is, and flagged (D-125).
             runner._envelope_event('kept')

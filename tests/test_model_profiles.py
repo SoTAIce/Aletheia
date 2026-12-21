@@ -182,7 +182,11 @@ async def test_each_used_profile_gets_one_model_and_same_endpoints_share_a_clien
     async with _service()._base_models('aletheia-k', profiles) as models:
         assert [models.main._model, models.route._model, models.member._model] == [
             'main-model', 'cheap-model', 'cheap-model-2']
-        assert models.explorer is models.route
+        # The route call has its own model, the only one that uses the JSON mode (D-128).
+        assert models.explorer is not models.route and models.explorer._model == 'cheap-model'
+        assert models.route._json_mode is True
+        assert not any(m._json_mode for m in (models.main, models.member, models.explorer))
+        assert models.route._client is models.explorer._client
         assert [models.main.profile.name, models.member.profile.name] == ['main', 'cheap2']
         # The cache key goes only to the profile that supports it.
         assert models.main._prompt_cache_key == 'aletheia-k' and models.route._prompt_cache_key is None
@@ -197,8 +201,10 @@ async def test_without_a_file_there_is_one_client_and_one_model_for_every_role(m
     monkeypatch.setattr(config, 'dashscope_api_key', 'k')
     _Client.opened = []
     async with _service()._base_models() as models:
-        assert models.main is models.route is models.member is models.explorer
-        assert models.main.profile.name == 'default'
+        assert models.main is models.member is models.explorer and models.route is not models.main
+        assert models.main.profile.name == models.route.profile.name == 'default'
+        assert models.route._client is models.main._client
+        assert (models.main._json_mode, models.route._json_mode) == (False, config.rag_json_mode)
     assert len(_Client.opened) == 1
 
 

@@ -12,7 +12,6 @@ the answer in resolved_questions.
 """
 
 import json
-import re
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from textwrap import dedent
@@ -20,7 +19,7 @@ from textwrap import dedent
 from app.agent.run_meter import current_meter
 from app.agent.step_models import (
     ModelTurn, StepExecutionContext, StepOutcome, StepRunOutput, SystemMessage, ToolCall, ToolDefinition,
-    ToolMessage, ToolResult, ToolsShownOnly, UserMessage, TOOL_LIST_SOURCE,
+    ToolMessage, ToolResult, ToolsShownOnly, UserMessage, TOOL_LIST_SOURCE, CONTEXT_FIELDS,
 )
 from app.agent.loop_finish import FinishPipeline, Retry
 from app.agent.loop_stall import STALL_REMINDER, STALL_WRAP_UP, UNCHANGED_FIELD, StallWatch, unchanged_note
@@ -53,101 +52,6 @@ def _changed_without_passing_run(results) -> bool:
     from app.agent.tool_effects import effect_of_name
     wrote = any(r.success and effect_of_name(r.tool_name) == 'write' for r in results)
     return wrote and not has_passing_run_after_last_write(results)
-
-
-def _tool_args_match(text: str, tools) -> str | None:
-    """Name of an available non-control tool whose properties cover every key of a nonempty JSON
-    object reply, else None (D-107)."""
-    try:
-        parsed = json.loads(text)
-    except (ValueError, RecursionError):
-        return None
-    if not isinstance(parsed, dict) or not parsed:
-        return None
-    keys = set(parsed)
-    for tool in tools:
-        if tool.name in CONTROL_TOOLS:
-            continue
-        props = tool.input_schema.get('properties') if isinstance(tool.input_schema, dict) else None
-        if isinstance(props, dict) and keys.issubset(props):
-            return tool.name
-    return None
-
-
-_ENVELOPE_FENCE_RE = re.compile(r'^```(?:json)?[ \t]*\r?\n(.*?)\r?\n```$', re.DOTALL | re.IGNORECASE)
-
-
-def _has_envelope_content(value) -> bool:
-    stack = [value]
-    while stack:
-        item = stack.pop()
-        if isinstance(item, str):
-            if item.strip():
-                return True
-        elif isinstance(item, (int, float)) and not isinstance(item, bool):
-            return True
-        elif isinstance(item, dict):
-            stack.extend(item.values())
-        elif isinstance(item, list):
-            stack.extend(item)
-    return False
-
-
-def _answer_envelope(text: str) -> tuple[str, str | None]:
-    """Classify a final reply (D-115): ('plain', None), ('hollow', None), ('single', inner_text) or ('other', None)."""
-    body = text.strip()
-    match = _ENVELOPE_FENCE_RE.match(body)
-    if match is not None:
-        body = match.group(1).strip()
-    try:
-        parsed = json.loads(body)
-    except (ValueError, RecursionError):
-        return ('plain', None)
-    if not isinstance(parsed, dict):
-        return ('plain', None)
-    if not _has_envelope_content(parsed):
-        return ('hollow', None)
-    if len(parsed) == 1:
-        value = next(iter(parsed.values()))
-        if isinstance(value, str) and value.strip():
-            return ('single', value.strip())
-    return ('other', None)
-
-
-_ECHO_REMINDER = ('HOST: your reply repeats the task context the host sent you; that is not an answer. '
-                  'Answer the active goal in plain text, using the tool results above, or call a tool.')
-
-
-def _context_echo(text: str, context: StepExecutionContext) -> bool:
-    """True when the reply is the host's task context sent back (D-119): a JSON object (possibly
-    in one code block) whose task_id is this task's, or whose active_goal is this goal next to
-    another context field."""
-    body = text.strip()
-    match = _ENVELOPE_FENCE_RE.match(body)
-    if match is not None:
-        body = match.group(1).strip()
-    try:
-        parsed = json.loads(body)
-    except (ValueError, RecursionError):
-        return False
-    if not isinstance(parsed, dict):
-        return False
-    if context.task_id and parsed.get('task_id') == context.task_id:
-        return True
-    return (bool(context.active_goal) and parsed.get('active_goal') == context.active_goal
-            and any(key in parsed for key in CONTEXT_FIELDS if key != 'active_goal'))
-
-
-def _expects_json(context: StepExecutionContext) -> bool:
-    """True when active_goal or constraints mention JSON (case-insensitive, D-115)."""
-    if 'json' in (context.active_goal or '').lower():
-        return True
-    return any('json' in (c.content or '').lower() for c in context.constraints)
-
-# Context fields in the order sent: stable ones first, for the provider's prompt cache (D-057).
-# available_tools is left out: the same tools are sent as native tool definitions.
-CONTEXT_FIELDS = ('task_id', 'active_goal', 'constraints', 'pinned_contexts', 'resolved_questions',
-                  'intermediate_results', 'last_observation', 'open_question')
 
 
 @dataclass(frozen=True, slots=True)

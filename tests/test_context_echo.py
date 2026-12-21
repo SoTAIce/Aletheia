@@ -8,7 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.agent.agent_loop import AgentLoopRunner, LoopOptions, _context_echo, _context_message
+from app.agent.agent_loop import AgentLoopRunner, LoopOptions, _context_message
+from app.agent.answer_repairs import context_echo as _context_echo
 from app.agent.delegation import DelegatingLoopRunner, DelegationOptions
 from app.agent.hooks import HookSet, using_hooks
 from app.agent.loop_run import LoopRun

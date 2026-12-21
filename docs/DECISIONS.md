@@ -1381,6 +1381,7 @@
 - 约束：系统提示和请求一字不改；回答不是 JSON 对象时行为和原来完全相同。用户真要单字段 JSON 却没在目标里写 json 时会被拆开，用 `--output-schema` 可以避开。
 - 来源：用户 2026-12-09“写处理方案”，第 9 节七条“按推荐定”。由 Gemini（Antigravity 命令行，`gemini-4-neon-medium`）实施；第一轮发现一项 D-107 测试与新行为冲突后停下，Claude 决定只在那三个子用例的目标里加 `json`、另加对照测试，第二轮完成，Claude 核对没有其他改动。
 - 记录：[方案](answer_envelope_plan.md)；代码在 `app/agent/agent_loop.py`、`app/agent/run_meter.py`、`app/agent/trace_view.py`；测试在 `tests/test_answer_envelope.py`。真实模型下的效果还没复测。
+- 后续：回答被包成 JSON 主要是循环请求了 JSON 模式造成的，D-128 已去掉；这里的格式修正改由档案开关，默认关。
 
 ## D-116 2026-12-09 评测对比：两份报告按题配对比较
 
@@ -1431,6 +1432,7 @@
 - 约束：系统提示和请求内容不改；不是回声的回答行为不变。模型一直回声时任务从“完成”变成“失败”，多花最多 2 次模型调用。
 - 来源：用户 2026-12-11“先写方案”，第 9 节四条“按推荐定”。由 Claude 实施。
 - 记录：[方案](context_echo_plan.md) 第 10 节；代码 `app/agent/agent_loop.py`、`app/agent/run_meter.py`、`app/agent/trace_view.py`；测试 `tests/test_context_echo.py`。真实模型下的效果没有复测（回声是偶发的）。
+- 后续：D-128 去掉了循环请求里的 JSON 模式；回声检查不受档案开关影响，仍然一直开。
 
 ## D-120 2026-12-11 `edit_file` 宽容匹配：空白和标点抄错也能改，每档只认唯一命中
 
@@ -1519,6 +1521,7 @@
   - 测试 `tests/test_json_answer_flag.py`；
   - 实验调用了真实模型 8 次任务（中转 6、直连 2），标记本身没有用真实模型复测。
 - 遗留，由用户定：换服务商；要不要专门拆开 `{"type":"final","text":…}`。
+- 后续：回答被包成 JSON 主要是循环请求了 JSON 模式造成的，D-128 已去掉；这里的格式修正改由档案开关，默认关。
 
 ## D-126 2026-12-19 桌面客户端：Go + Wails v3 外壳，Svelte 界面，令牌只在 Go 里，事件流走 Wails 事件
 
@@ -1566,3 +1569,15 @@
   - 有意改行为时才重新录制（`FINISH_GOLDEN_RECORD=1`），并在决策里写明。
 - 来源：用户 2026-12-20 “写收尾管道方案”，方案第 9 节“按推荐定”。由 Claude 实施。
 - 记录：[方案](finish_pipeline_plan.md) 第 10 节；提交 `f08efef`、`a1d7302`、`51aaac4`、`59f91d2`。行为上的变化只有一处：第二次被完成门控拒绝时，失败说明从“调用模型失败”改成“任务结果没有通过完成检查”。
+
+## D-128 2026-12-21 服务商适配：循环不再要求 JSON 模式，格式修正按档案开关、默认关
+
+- 起因：2026-12-20 设计审查第 2 条，好几条决策（D-107、D-115、D-119、D-125）都在给中转站打补丁。查代码发现单任务循环、团队负责人和成员每次调用都带 `response_format=json_object`（来自 `RAG_JSON_MODE`，默认开），这是规划时代“每步交 JSON”的遗留。2026-12-21 对照实验：中转站开着时 3 次全被包成 JSON（1 次拆开，2 次提醒后照收并标记），关掉后 3 次都是纯文字，调用次数从 3 次降到 2 次；直连 `qwen3.8-flash` 开和关各 1 次，都是纯文字。详见 [方案](provider_adapter_plan.md)。
+- 决策：
+  - `profile_model()` 加 `wants_json`，由调用方决定；只有路由选择要 JSON，它在同一个客户端上单独建一个模型对象；循环的请求不再带 `response_format`。`RAG_JSON_MODE` 只管要 JSON 的调用。
+  - 判断函数和提醒文字移到 `app/agent/answer_repairs.py`。“答没答”的检查（空回复、空壳、回声）一直开；格式修正（工具参数提醒、单字段拆开、多字段提醒）按模型档案的 `answer_repairs` 开关，默认档案取 `AGENT_ANSWER_REPAIRS`，默认关；`models.toml` 的档案不继承，不写就是关。关掉时 JSON 回答原样收下并照样标记 `json_answer`（D-125 的提示保留）。没有档案的模型（测试里的假模型）保持开，所以收尾对照不变。
+  - `--show-limits` 多一行“回答格式修正”。评测报告头部加 `providers`（档案名、接口主机、模型名、`json_mode`、`answer_repairs`，不含路径和密钥）；`bench.compare` 在两边不同时警告；`bench/README.md` 写明不改 `.env` 跑直连基线的方法。
+- 被否方案：删掉这些修正（以后换服务商还可能用到）；按单独地址自动开修正（实验说明中转站关掉 JSON 模式后不需要）；现在加原生 Anthropic / OpenAI 适配器（要新依赖和密钥，推迟到需要第二种接口时）。
+- 约束：系统提示和提醒文字一字不改；循环请求只少了 `response_format`，其余逐字节不变；路由请求和以前一样。实验只有 8 次任务，开关默认值以后可以按更多数据再调。
+- 来源：用户 2026-12-21 “写服务商适配层方案”，方案第 9 节五项“按推荐定”（含授权对照实验）。由 Claude 实施。
+- 记录：[方案](provider_adapter_plan.md) 第 10 节；测试 `tests/test_answer_repairs.py`、`tests/test_model_profile.py`、`tests/test_model_profiles.py`、`tests/test_bench_compare.py`。

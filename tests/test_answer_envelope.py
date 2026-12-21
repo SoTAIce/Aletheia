@@ -8,7 +8,8 @@ from types import SimpleNamespace
 import pytest
 from langchain_core.documents import Document
 
-from app.agent.agent_loop import AgentLoopRunner, LoopOptions, _answer_envelope
+from app.agent.agent_loop import AgentLoopRunner, LoopOptions
+from app.agent.answer_repairs import answer_envelope as _answer_envelope
 from app.agent.delegation import DelegatingLoopRunner, DelegationOptions
 from app.agent.hooks import HookSet, using_hooks
 from app.agent.loop_run import LoopRun

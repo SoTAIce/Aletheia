@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     # Response model names accepted without warning, and action on an unaccepted name (D-107).
     agent_accepted_models: str = ""
     agent_on_model_mismatch: Literal["warn", "stop"] = "warn"
+    # Format repairs of final answers wrapped in JSON or given as a tool's arguments (D-107, D-115).
+    # Off by default since D-128: the loops no longer ask for the provider's JSON mode.
+    agent_answer_repairs: bool = False
     rag_json_mode: bool = True
     rag_enable_thinking: bool | None = None
     rag_model_timeout_seconds: float = Field(default=30.0, gt=0, allow_inf_nan=False)
@@ -235,6 +238,7 @@ class Settings(BaseSettings):
             output_price_per_million=self.model_output_price_per_million_tokens,
             accepted_models=self.agent_accepted_model_names,
             on_model_mismatch=self.agent_on_model_mismatch,
+            answer_repairs=self.agent_answer_repairs,
         )
 
     def model_profiles(self) -> "ModelProfiles":

@@ -469,6 +469,8 @@ class RagAgentService:
             return
         # One model per profile a role uses; profiles on the same endpoint, key setting and
         # timeout share one client. Without a profile file: one client, one model (4d-1, D-050).
+        # The route call wants a JSON reply and gets its own model on the same client; the loops
+        # want plain text and never use the provider's JSON mode (D-128).
         profiles = profiles if profiles is not None else config.model_profiles()
         async with AsyncExitStack() as stack:
             clients, built = {}, {}
@@ -479,7 +481,11 @@ class RagAgentService:
                         api_key=profile.api_key(config), base_url=profile.base_url,
                         timeout=profile.timeout_seconds, max_retries=0))
                 built[profile.name] = profile_model(clients[key], profile, cache_key)
-            yield RoleModels(*(built[profiles.roles[role]] for role in ROLES), profiles)
+            route_profile = profiles.role('route')
+            route_key = (route_profile.base_url, route_profile.api_key_env, route_profile.timeout_seconds)
+            route = profile_model(clients[route_key], route_profile, cache_key, wants_json=True)
+            yield RoleModels(built[profiles.roles['main']], route,
+                             *(built[profiles.roles[role]] for role in ROLES[2:]), profiles)
 
     @staticmethod
     def _member_role(models, role, conversation):

@@ -233,3 +233,29 @@ def test_command_line(tmp_path, capsys):
     assert main([str(bad), str(pb)]) == 2
     assert '不是有效的 JSON' in capsys.readouterr().err
     assert main([str(pa), str(pb), '--target', '0']) == 2
+
+
+# D-128: reports name the providers they ran on; different providers are not compared silently.
+def test_different_providers_warn():
+    relay = [{'profile': 'default', 'host': 'relay.test', 'model': 'gpt-x', 'json_mode': True,
+              'answer_repairs': False}]
+    direct = [{**relay[0], 'host': 'dashscope.test', 'model': 'qwen'}]
+    a = {**report({'t1': 1, 't2': 0}), 'providers': relay}
+    b = {**report({'t1': 1, 't2': 0}), 'providers': direct}
+    assert any('服务商不同' in w and 'D-128' in w for w in compare(a, b)['warnings'])
+    assert not any('服务商不同' in w for w in compare(a, a)['warnings'])
+    old = report({'t1': 1, 't2': 0})
+    assert not any('服务商不同' in w for w in compare(old, old)['warnings'])
+    assert any('服务商不同' in w for w in compare(old, a)['warnings'])
+    assert not any('relay.test' in line for line in compare(a, b)['lines'])
+
+
+def test_the_report_names_hosts_only():
+    from app.config import Settings
+    from bench.run_bench import providers
+    s = Settings(_env_file=None, dashscope_api_key='ds-key', dashscope_base_url='https://dashscope.test/v1',
+                 agent_model_base_url='https://relay.test/v1/secret-path', agent_model_api_key='relay-key',
+                 agent_model='gpt-x', model_profiles_file='')
+    assert providers(s) == [{'profile': 'default', 'host': 'relay.test', 'model': 'gpt-x',
+                             'json_mode': s.rag_json_mode, 'answer_repairs': False}]
+    assert 'secret-path' not in json.dumps(providers(s)) and 'relay-key' not in json.dumps(providers(s))
