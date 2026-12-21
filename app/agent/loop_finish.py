@@ -22,7 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from app.agent.step_models import SystemMessage, ToolsShownOnly
-from app.agent.step_runner import StepContractError, StepFormatError
+from app.agent.step_runner import StepContractError, StepFinishRejectedError, StepFormatError
 
 _EMPTY_REMINDER = 'HOST: reply with the final answer as plain text, or call a tool.'
 _HOLLOW_REMINDER = 'HOST: your reply was an empty JSON object. Reply with the final answer as plain text, not JSON.'
@@ -167,8 +167,7 @@ class FinishPipeline:
         if decision.allow:
             return None
         if self.state.finish_rejected:
-            from app.agent.team.models import TeamError
-            raise TeamError('team acceptance gate not met')
+            raise StepFinishRejectedError('the finish gate rejected the answer twice')
         self.state.finish_rejected = True
         return SystemMessage('HOST: ' + decision.reason)
 

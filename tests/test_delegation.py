@@ -8,7 +8,7 @@ import pytest
 
 from app.agent.delegation import DelegatingLoopRunner, DelegationOptions, READ_TOOLS
 from app.agent.step_models import ModelTurn, ToolMessage, StepOutcome
-from app.agent.team.models import TeamError
+from app.agent.step_runner import StepFinishRejectedError
 from test_sandbox_step1 import _context
 from test_sandbox_step3 import FakeTool, call
 from app.tools.tool_registry import ToolRegistry
@@ -82,7 +82,7 @@ async def test_authorization_rejects_escalation_without_starting_member():
 async def test_delegation_limit_is_shared_with_review():
     model = Scripted(delegate('a'), text('notes'), call('b', 'review', focus='check'),
                      text('early'), text('again'))
-    with pytest.raises(TeamError):
+    with pytest.raises(StepFinishRejectedError):
         await DelegatingLoopRunner(model, _registry(),
             DelegationOptions(max_delegations=1, review=True)).run(_context())
     assert any('delegation limit reached' in m.content for m in model.requests[-1]
@@ -104,7 +104,7 @@ async def test_failed_member_keeps_observed_write_and_safe_unavailable_tool():
 async def test_lead_cannot_finish_after_unverified_write():
     model = Scripted(delegate('a'), call('w', 'write_file', path='a.py', content='secret'),
                      text('notes'), text('early'), text('again'))
-    with pytest.raises(TeamError, match='team acceptance gate not met'):
+    with pytest.raises(StepFinishRejectedError, match='rejected the answer twice'):
         await DelegatingLoopRunner(model, _registry(*_sandbox_tools()), SANDBOX).run(_context())
     assert 'HOST:' in model.requests[-1][-1].content
 
@@ -114,7 +114,7 @@ async def test_review_without_explicit_decision_is_revise():
     model = Scripted(delegate('d'), call('w', 'write_file', path='a.py'),
                      call('r', 'run_tests'), text('worker'), call('v', 'review', focus='check'),
                      text('looks fine'), text('early'), text('again'))
-    with pytest.raises(TeamError):
+    with pytest.raises(StepFinishRejectedError):
         await DelegatingLoopRunner(model, _registry(*_sandbox_tools()), options).run(_context())
     assert reports(model)[-1]['decision'] == 'revise'
 
@@ -170,7 +170,7 @@ async def test_member_calls_keep_trace_parents_and_finish_event_has_no_model_tex
 async def test_write_after_passing_run_requires_another_run():
     model = Scripted(delegate('d'), call('r', 'run_tests'), call('w', 'write_file', path='a.py'),
                      text('notes'), text('early'), text('again'))
-    with pytest.raises(TeamError):
+    with pytest.raises(StepFinishRejectedError):
         await DelegatingLoopRunner(model, _registry(*_sandbox_tools()), SANDBOX).run(_context())
     assert reports(model)[0]['passing_run_after_last_write'] is False
 
@@ -273,7 +273,7 @@ async def test_review_approval_expires_after_a_new_write():
         call('v1', 'review', focus='check'), call('ok', 'review_decision', decision='approve', problems=[]),
         text('reviewed'), delegate('b'), call('w', 'write_file', path='a.py'), call('r', 'run_tests'),
         text('new report'), text('early'), text('again'))
-    with pytest.raises(TeamError, match='team acceptance gate not met'):
+    with pytest.raises(StepFinishRejectedError, match='rejected the answer twice'):
         await DelegatingLoopRunner(model, _registry(*_sandbox_tools()), replace(SANDBOX, review=True)).run(_context())
 
 

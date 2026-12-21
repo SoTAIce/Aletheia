@@ -3,7 +3,7 @@
   {
    "log": [
     {
-     "error": "TeamError",
+     "error": "StepFinishRejectedError",
      "outcome": "failed",
      "runner": "agent_team",
      "step": 1,
@@ -13,8 +13,8 @@
    "receipts": [],
    "result": [
     "failed",
-    "TeamError: team acceptance gate not met",
-    "model",
+    "StepFinishRejectedError: the finish gate rejected the answer twice",
+    "rejected",
     1,
     0
    ]
@@ -58,12 +58,12 @@
    "type": "scope_end"
   },
   {
-   "error": "TeamError",
+   "error": "StepFinishRejectedError",
    "kind": "step",
    "type": "scope_end"
   },
   {
-   "error": "TeamError",
+   "error": "StepFinishRejectedError",
    "outcome": "failed",
    "runner": "agent_team",
    "step": 1,
@@ -72,7 +72,7 @@
   },
   {
    "cached_prompt_tokens": 0,
-   "failure_kind": "model",
+   "failure_kind": "rejected",
    "model_calls": 0,
    "status": "failed",
    "total_tokens": 0,

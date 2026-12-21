@@ -20,7 +20,8 @@ from app.agent.runtime import (AgentRunResult, CUT_SHORT_REASONS, FAILURE_MESSAG
 from app.agent.run_meter import RunMeter, cache_text as _cache_text, call_text as _call_text, current_meter, metering
 from app.agent.side_effects import SideEffectWatch
 from app.agent.step_runner import (RunnerDependencies, StepBlockedError, StepBudgetError, StepContractError,
-    StepRunError, StepBusinessError, StepFormatError, StepModelError, StepToolError, StepRunner, ToolRoundLimitError)
+    StepRunError, StepBusinessError, StepFinishRejectedError, StepFormatError, StepModelError, StepToolError, StepRunner,
+    ToolRoundLimitError)
 from app.agent.step_models import (StepExecutionContext, StepExecutionReceipt, StepRunOutput,
     StepOutcome, ToolCall, ToolResult)
 from app.models.run_state import RunMemory, StaleExecutionError
@@ -336,6 +337,9 @@ class LoopRun:
             return self._fail(f"{type(exc).__name__}: {exc.message}", 'tool')
         except ToolRoundLimitError as exc:
             return self._fail(f"{type(exc).__name__}: {exc.message}", 'limit')
+        except StepFinishRejectedError as exc:
+            # The team's acceptance check or a before_finish hook refused the answer twice (D-127).
+            return self._fail(f"{type(exc).__name__}: {exc.message}", 'rejected')
         except StepBusinessError as exc:
             return self._fail(f"{type(exc).__name__}: {exc.message}", 'business')
         except StepRunError as exc:

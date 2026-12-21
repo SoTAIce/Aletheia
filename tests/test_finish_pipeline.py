@@ -267,3 +267,25 @@ def test_every_recording_has_a_scenario():
     if RECORD:
         return
     assert sorted(p.stem for p in GOLDEN.glob('*.json')) == sorted(S)
+
+
+# ---- a second rejection by the finish gate ends the run as 'rejected' (D-127) ----
+
+async def test_second_finish_rejection_fails_the_run_as_rejected():
+    from app.agent.agent_loop import LOOP_STEP
+    from app.agent.loop_run import LoopRun
+    from app.agent.runtime import FAILURE_MESSAGES
+    from app.models.run_state import RunMemory, RunState
+    from app.models.taskstate import TaskStatus
+
+    model = Scripted([text('draft'), text('again')], None)
+    run = LoopRun(RunMemory(RunState('user', 'answer the question')), model, ToolRegistry(),
+                  runner_factory=lambda deps: AgentLoopRunner(deps.model, deps.tool_registry),
+                  step_description=LOOP_STEP)
+    gate = _gate(Decision.deny('run the tests first'), Decision.deny('run the tests first'))
+    with using_hooks(HookSet((), (gate,))):
+        result = await run.run()
+    assert result.status is TaskStatus.FAILED
+    assert result.failure_kind == 'rejected'
+    assert result.user_message == FAILURE_MESSAGES['rejected']
+    assert result.content.startswith('StepFinishRejectedError')

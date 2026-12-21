@@ -1,7 +1,7 @@
 {
  "error": {
-  "message": "team acceptance gate not met",
-  "type": "TeamError"
+  "message": "the finish gate rejected the answer twice",
+  "type": "StepFinishRejectedError"
  },
  "events": [
   {

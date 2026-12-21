@@ -349,14 +349,14 @@ async def test_no_host_tools_preserves_messages_and_controls():
 @pytest.mark.parametrize('twice', [False, True])
 async def test_before_finish_denial_prompts_once_then_fails(twice):
     from app.agent.hooks import ALLOW, Decision
-    from app.agent.team.models import TeamError
+    from app.agent.step_runner import StepFinishRejectedError
     check = AsyncMock(side_effect=[Decision.deny('run required'),
                                    Decision.deny('run required') if twice else ALLOW])
     gate = SimpleNamespace(name='finish', events=frozenset({'before_finish'}), check=check)
     runner, model, read, context = setup([text('private draft'), text('final')])
     with using_hooks(HookSet(gates=(gate,))):
         if twice:
-            with pytest.raises(TeamError, match='team acceptance gate not met'):
+            with pytest.raises(StepFinishRejectedError, match='rejected the answer twice'):
                 await runner.run(context)
         else:
             assert (await runner.run(context)).content == 'final'
@@ -379,7 +379,7 @@ async def test_host_calls_in_one_batch_obey_call_budget():
 async def test_host_finish_cannot_bypass_another_finish_gate():
     from app.agent.agent_loop import HostTool, HostToolResult
     from app.agent.hooks import Decision
-    from app.agent.team.models import TeamError
+    from app.agent.step_runner import StepFinishRejectedError
     runner, model, read, context = setup([call('h', 'delegate'), text('again')])
     host = HostTool(ToolDefinition('delegate', 'delegate', {'type': 'object'}),
                     AsyncMock(return_value=HostToolResult('report', answer='member')))
@@ -387,7 +387,7 @@ async def test_host_finish_cannot_bypass_another_finish_gate():
     gate = SimpleNamespace(name='deny', events={'before_finish'},
                            check=AsyncMock(return_value=Decision.deny('host rule')))
     with using_hooks(HookSet(gates=(gate,))):
-        with pytest.raises(TeamError, match='team acceptance gate not met'):
+        with pytest.raises(StepFinishRejectedError, match='rejected the answer twice'):
             await runner.run(context)
     assert model.generate.await_count == 2
 

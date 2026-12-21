@@ -56,6 +56,11 @@ class StepContractError(StepFormatError):
     """Final answer failed the output schema contract after repair."""
 
 
+class StepFinishRejectedError(StepRunError):
+    """The finish gate refused a final answer a second time in one run (D-127): the team's
+    acceptance check or a before_finish hook. LoopRun ends the run with kind 'rejected'."""
+
+
 class StepToolError(StepRunError):
     """A tool raised before producing a usable result."""
 
