@@ -1097,3 +1097,8 @@
 - 用户“按推荐定”：甲（收尾管道）、乙（统一提示）、丙（完成门控归类）都做，客户端 M1 先提交。
 - `main` 提交 `934bae8`：`client/`、`docs/desktop_client_plan.md`、D-126、交接一行。未推送。
 - `desktop-client-001` 改为 `partial`；`finish-pipeline-001` 进行中。
+
+## 2026-12-20 收尾管道和统一提示（D-127）完成
+
+- 四步各一个提交：录制 57 个收尾对照（`f08efef`）、收尾管道（`a1d7302`，行为不变）、完成门控第二次拒绝归为 `rejected`（`51aaac4`，有意改了 `team-gate-reject` 黄金对照和两个收尾对照）、统一提示（`59f91d2`，`app/agent/notices.py`、`usage.notices`），再加记录提交。都没推送。
+- 验证：`init.ps1` 2896 通过 31 跳过；`client/check.ps1` 通过；桌面自检窗口显示了假后端发来的提示文字。网页没有在浏览器里看。

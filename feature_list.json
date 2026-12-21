@@ -2059,10 +2059,11 @@
       "id": "finish-pipeline-001",
       "name": "Finish pipeline and unified answer notices",
       "description": "D-127, docs/finish_pipeline_plan.md: record the loop's finish paths as fixtures, move the finish checks of agent_loop into an ordered pipeline (behavior unchanged), classify a second finish-gate rejection as 'rejected', and let the backend send notice texts that every front end only shows.",
-      "status": "in_progress",
+      "status": "done",
       "dependencies": [
         "json-answer-flag-001"
-      ]
+      ],
+      "evidence": "Implemented by Claude 2026-12-20 (plan section 9 approved as recommended). main f08efef (57 finish fixtures), a1d7302 (loop_finish.py, behavior unchanged), 51aaac4 (second finish-gate rejection -> rejected; team-gate-reject golden changed on purpose), 59f91d2 (app/agent/notices.py, usage.notices), plus the D-127 record. init.ps1 2896 passed 31 skipped; client/check.ps1 PASS; desktop probe shows the backend text. app.js not checked in a browser. Not pushed."
     }
   ],
   "cleanup_2026_11_04": {
@@ -2074,7 +2075,7 @@
   },
   "schema_version": 2,
   "updated_at": "2026-12-20",
-  "active_feature": "finish-pipeline-001",
+  "active_feature": null,
   "verification_context": {
     "tests_present": true,
     "last_full_regression": "2026-11-08 本轮 init.ps1：1629 passed、16 skipped；历史 1093/2 不作为本轮证据。",
