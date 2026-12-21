@@ -1,0 +1,8 @@
+# Build output and tool state (docs/desktop_client_plan.md section 3).
+bin/
+*.syso
+.task/
+.wails/
+frontend/dist/
+frontend/node_modules/
+frontend/bindings/
