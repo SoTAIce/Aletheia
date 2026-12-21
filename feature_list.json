@@ -2046,6 +2046,23 @@
         "answer-envelope-001"
       ],
       "evidence": "Implemented by Claude 2026-12-16 (plan section 8 approved as recommended). tests/test_json_answer_flag.py 13 passed; related 82 passed; init.ps1 PASS; golden files unchanged. Live experiment: relay gpt-6.1-sol 6 runs all wrapped first, 4 kept as JSON; direct qwen3.8-flash 2 runs plain. The flag itself not rechecked with a live model."
+    },
+    {
+      "id": "desktop-client-001",
+      "name": "Desktop client (Go + Wails v3, Svelte)",
+      "description": "D-126: client/ starts the Python web backend with a per-launch token kept in Go, forwards /api/* with the token, and passes run events over the Wails event bus (the Windows asset server cannot stream). Stages M0-M3 (docs/desktop_client_plan.md section 8); stop for the user after each.",
+      "status": "partial",
+      "dependencies": [],
+      "evidence": "M0 and M1 done, committed on main 934bae8 (2026-12-20). One real-model message sent in the client and answered correctly. Paused for finish-pipeline-001; next stage M2 (plan section 8)."
+    },
+    {
+      "id": "finish-pipeline-001",
+      "name": "Finish pipeline and unified answer notices",
+      "description": "D-127, docs/finish_pipeline_plan.md: record the loop's finish paths as fixtures, move the finish checks of agent_loop into an ordered pipeline (behavior unchanged), classify a second finish-gate rejection as 'rejected', and let the backend send notice texts that every front end only shows.",
+      "status": "in_progress",
+      "dependencies": [
+        "json-answer-flag-001"
+      ]
     }
   ],
   "cleanup_2026_11_04": {
@@ -2056,8 +2073,8 @@
     "baseline": "1093 passed, 2 skipped before test removal"
   },
   "schema_version": 2,
-  "updated_at": "2026-12-16",
-  "active_feature": null,
+  "updated_at": "2026-12-20",
+  "active_feature": "finish-pipeline-001",
   "verification_context": {
     "tests_present": true,
     "last_full_regression": "2026-11-08 本轮 init.ps1：1629 passed、16 skipped；历史 1093/2 不作为本轮证据。",
