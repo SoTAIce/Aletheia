@@ -20,7 +20,8 @@ _TOOL_ATTRS = ('call_id', 'side_effect', 'args_summary', 'success', 'chars', 'de
                'untrusted_output',     # D-118
                'edit_match')           # D-120
 _TASK_ATTRS = ('failure_kind', 'model_calls', 'total_tokens', 'cached_prompt_tokens', 'error')
-_STEP_ATTRS = ('outcome', 'runner', 'step_id', 'cut_short', 'json_answer')   # cut_short: D-123; json_answer: D-125
+_STEP_ATTRS = ('outcome', 'runner', 'step_id', 'cut_short', 'json_answer', 'long_reply')   # D-123, D-125, D-135
+_LONG_REPLY_TEXT = {'joined': '回答分几次写完', 'unfinished': '回答没有写完'}
 _CUT_SHORT_TEXT = {'rounds': '额度用完后收尾', 'calls': '额度用完后收尾', 'stall': '打转后收尾'}
 _LABELS = ('index', 'revision', 'member')
 
@@ -345,6 +346,8 @@ def _line(span: dict) -> str:
         parts.append(_CUT_SHORT_TEXT[attrs['cut_short']])     # D-123
     if kind == 'step' and attrs.get('json_answer') is True:
         parts.append('回答是 JSON')                             # D-125
+    if kind == 'step' and attrs.get('long_reply') in _LONG_REPLY_TEXT:
+        parts.append(_LONG_REPLY_TEXT[attrs['long_reply']])   # D-135
     return '  '.join(parts)
 
 

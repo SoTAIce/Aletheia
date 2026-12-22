@@ -16,7 +16,7 @@ from uuid import uuid4
 from loguru import logger
 
 from app.agent.notices import ANSWER_FLAGS, answer_notices, flag_value
-from app.agent.runtime import (AgentRunResult, FAILURE_MESSAGES, _context_overflow,
+from app.agent.runtime import (AgentRunResult, FAILURE_MESSAGES, _context_overflow, _output_limit,
                                _int_or_none, _model_substituted, _policy_denial)
 from app.agent.run_meter import RunMeter, cache_text as _cache_text, call_text as _call_text, current_meter, metering
 from app.agent.side_effects import SideEffectWatch
@@ -327,7 +327,8 @@ class LoopRun:
             kind = ('contract' if isinstance(exc, StepContractError)
                     else 'format' if isinstance(exc, StepFormatError)
                     else 'model_substituted' if _model_substituted(exc)
-                    else 'context' if _context_overflow(exc) else 'model')
+                    else 'context' if _context_overflow(exc)
+                    else 'output_limit' if _output_limit(exc) else 'model')
             return self._fail(f"{type(exc).__name__}: {exc.message}", kind)
         except StepToolError as exc:
             if self._watch.uncertain:

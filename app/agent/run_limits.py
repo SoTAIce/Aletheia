@@ -49,6 +49,7 @@ class RunLimits:
     accepted_models: tuple[str, ...] = ()
     on_model_mismatch: str = 'warn'
     answer_repairs: bool = False
+    output_tokens: int | None = None
 
     @classmethod
     def current(cls, *, loop=None, team=None, explore=None, max_executions=16,
@@ -78,7 +79,7 @@ class RunLimits:
                    settings.web_run_max_tokens, settings.web_run_max_seconds,
                    summary_profile, summary_context_tokens,
                    default_profile.accepted_models, default_profile.on_model_mismatch,
-                   default_profile.answer_repairs)
+                   default_profile.answer_repairs, default_profile.max_output_tokens)
 
     def deadlines(self) -> dict[str, float]:
         """The task deadline of each mode that can run."""
@@ -126,6 +127,7 @@ class RunLimits:
                 ('团队', '成员工具轮数 / 调用次数', f'{team.worker_tool_rounds} / {team.worker_tool_calls}'),
             ]
         import inspect
+        from app.agent.output_limit import MAX_REPAIRS
         from app.agent.batch import DEFAULT_ITEM_MAX_SECONDS, DEFAULT_ITEM_MAX_TOKENS
         from app.agent.tool_loading import DEFER_THRESHOLD, MAX_LOADED_TOOLS, MAX_VOLATILE_CHARS
         from app.services.memory_compression.llm_compressor import DEFAULT_MAX_OUTPUT_TOKENS
@@ -159,6 +161,9 @@ class RunLimits:
             ('调研成员', '委派次数 / 每个成员的调用次数', f'{explore.max_delegations} / {explore.member_tool_calls}'),
             ('单次调用', '模型请求时限', seconds(self.model_request_seconds)),
             ('单次调用', '模型调用失败后的重试', retry_policy()),
+            *([] if self.output_tokens is None else [
+                ('单次调用', '单次输出上限（CONTEXT_OUTPUT_TOKENS）', f'{self.output_tokens:,} 令牌'),
+                ('单次调用', '写到输出上限后最多补救', f'{MAX_REPAIRS} 次')]),
             ('单次调用', '认可的替换模型', ', '.join(self.accepted_models) if self.accepted_models else '无'),
             ('单次调用', '换模型时', '停止' if self.on_model_mismatch == 'stop' else '提示'),
             ('单次调用', '回答格式修正（AGENT_ANSWER_REPAIRS）', '开' if self.answer_repairs else '关'),

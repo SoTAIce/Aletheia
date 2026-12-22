@@ -366,6 +366,7 @@ class DelegatingLoopRunner:
     async def run(self, context):
         run = _Run()
         self.format_repair_count = 0
+        self.long_reply = None      # the lead's final answer hit the output limit (D-135)
         gate = PassingRunGate(require_passing_run=self.options.require_passing_run, review=self.options.review)
         # Adding the team's gate must not turn a run without hooks into an installed one, or the lead's
         # model and tool calls would pass unchecked instead of being refused (hooks_not_installed).
@@ -394,6 +395,7 @@ class DelegatingLoopRunner:
             with using_hooks(hooks) if hooks is not None else nullcontext():
                 with model_purpose('lead'):
                     output = await lead.run(context)
+            self.long_reply = lead.long_reply
             return replace(output, observation=json.dumps({'team': 'loop',
                 'delegations': run.budget['delegations'], 'members': [e['member'] for e in run.trace]}),
                 tool_calls=tuple(run.calls), tool_results=tuple(run.results), source_refs=tuple(run.refs))
@@ -589,6 +591,10 @@ class ExploreLoopRunner:
     @property
     def format_repair_count(self):
         return self.loop.format_repair_count + self.explore.format_repair_count
+
+    @property
+    def long_reply(self):
+        return self.loop.long_reply
 
     async def run(self, context):
         self._context = context

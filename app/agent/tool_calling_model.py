@@ -53,15 +53,25 @@ class ModelSubstitutedError(ModelResponseError):
 
 
 class ModelOutputLimitError(ModelResponseError):
-    """An incomplete provider response; partial text/calls must never execute."""
+    """An incomplete provider response; partial text/calls must never execute.
 
-    def __init__(self, *, prompt_tokens=None, completion_tokens=None, output_token_limit=None):
+    partial_text is the visible text of a reply without tool calls, kept only for the loop to continue
+    it (D-135); it never goes into the message, logs or diagnostics. Of a cut tool call only the name
+    is kept."""
+
+    def __init__(self, *, prompt_tokens=None, completion_tokens=None, output_token_limit=None,
+                 partial_text=None, had_calls=False, tool_name=None):
         super().__init__('model response was truncated (finish_reason=length)')
         self.finish_reason = 'length'
         # Keep only nonnegative counts, never provider payloads or partial text.
         for name, value in (('prompt_tokens', prompt_tokens), ('completion_tokens', completion_tokens),
                             ('output_token_limit', output_token_limit)):
             setattr(self, name, value if type(value) is int and value >= 0 else None)
+        self.had_calls = had_calls is True
+        self.partial_text = (partial_text if isinstance(partial_text, str) and partial_text.strip()
+                             and not self.had_calls else None)
+        # The name is model-supplied; keep it only when it looks like a tool name.
+        self.tool_name = (tool_name if isinstance(tool_name, str) and _TOOL_NAME.fullmatch(tool_name) else None)
 
 
 class ModelToolArgumentsError(ModelResponseError):

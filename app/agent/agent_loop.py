@@ -23,13 +23,14 @@ from app.agent.step_models import (
 )
 from app.agent.loop_finish import FinishPipeline, Retry
 from app.agent.loop_stall import STALL_REMINDER, STALL_WRAP_UP, UNCHANGED_FIELD, StallWatch, unchanged_note
+from app.agent.output_limit import OutputLimitRepair
 from app.agent.side_effects import is_side_effect
 from app.agent.step_runner import (StepBudgetError, StepContractError, StepModelError, StepRunError,
                                    StepRunnerContractError,
                                    StepTimeoutError, StepToolError, ToolRoundLimitError)
 from app.agent.team.diagnostics import failure_details, failure_types
-from app.agent.tool_calling_model import (ModelTimeoutError, ModelToolArgumentsError, ToolCallingModelError,
-                                          tool_argument_repair_instruction)
+from app.agent.tool_calling_model import (ModelOutputLimitError, ModelTimeoutError, ModelToolArgumentsError,
+                                          ToolCallingModelError, tool_argument_repair_instruction)
 from app.tools.tool_registry import ToolRegistry
 
 RUNNER_ID = 'agent_loop'
@@ -259,6 +260,8 @@ class AgentLoopRunner:
         self.cut_short: str | None = None
         # The final answer is a JSON object kept after the one reminder (D-125); the host flags it.
         self.json_answer = False
+        # The final answer hit the output limit (D-135): 'joined' from several replies, or 'unfinished'.
+        self.long_reply: str | None = None
         self.current_round = 0
 
     async def _generate(self, messages, tools, refs):
@@ -392,6 +395,8 @@ class AgentLoopRunner:
         self.unverified = False
         self.cut_short = None
         self.json_answer = False
+        self.long_reply = None
+        self._limit = limit = OutputLimitRepair()
         host_calls = 0
         watch = StallWatch(options.stall_rounds, options.stall_wrap_up, self._effect)
         while True:
@@ -407,7 +412,8 @@ class AgentLoopRunner:
                 shown = [t for t in self._host_tools.values() if t.offer is None or t.offer(rounds, options)]
                 tools = offered + controls + tuple(t.definition for t in shown) + call_tool_defs
                 names = {d.name for d in offered} | {t.definition.name for t in shown} | call_tool_names
-            request_tools = ToolsShownOnly(tools) if (spent or state.contract_repaired or state.citation_pending) else tools
+            withheld = spent or state.contract_repaired or state.citation_pending or bool(limit.text)
+            request_tools = ToolsShownOnly(tools) if withheld else tools
             request_messages = messages
             if self._tool_loading is not None:
                 volatile = self._tool_loading.volatile_message()
@@ -418,25 +424,34 @@ class AgentLoopRunner:
             try:
                 turn = await self._generate(request_messages, request_tools, refs)
             except StepModelError as exc:
-                if state.contract_repaired and isinstance(exc.__cause__, ModelToolArgumentsError):
+                cut = isinstance(exc.__cause__, ModelOutputLimitError)
+                if cut and not state.contract_repaired and not state.citation_pending \
+                        and limit.retry(exc.__cause__, messages, names, withheld):
+                    continue
+                if limit.ends(exc.__cause__):
+                    # The answer cannot be continued any further: what there is goes to the user, flagged.
+                    turn = limit.unfinished(messages)
+                elif state.contract_repaired and isinstance(exc.__cause__, ModelToolArgumentsError):
                     # A tool call in the repair turn, even a malformed one, ends the one repair (D-093);
                     # any other model failure keeps its own kind.
                     self._contract_event('fail', 1)
                     raise StepContractError('Model attempted a tool call during output contract repair',
                                             tuple(refs)) from exc
-                if state.citation_pending and isinstance(exc.__cause__, ModelToolArgumentsError):
-                    # Malformed tool call during citation repair: deliver previous answer flagged (D-098).
+                elif state.citation_pending and (cut or isinstance(exc.__cause__, ModelToolArgumentsError)):
+                    # A malformed tool call or a cut reply during citation repair: deliver the previous
+                    # answer flagged (D-098).
                     verdict = finish.deliver_flagged()
                     if isinstance(verdict, Retry):
                         messages.extend(verdict.messages)
                         continue
                     return self._accepted(verdict, calls, results, refs)
-                if not isinstance(exc.__cause__, ModelToolArgumentsError) or arg_repairs >= _REPAIRS:
+                elif not isinstance(exc.__cause__, ModelToolArgumentsError) or arg_repairs >= _REPAIRS:
                     raise
-                arg_repairs += 1
-                self.format_repair_count += 1
-                messages.append(SystemMessage(tool_argument_repair_instruction(exc.__cause__)))
-                continue
+                else:
+                    arg_repairs += 1
+                    self.format_repair_count += 1
+                    messages.append(SystemMessage(tool_argument_repair_instruction(exc.__cause__)))
+                    continue
             if not isinstance(turn, ModelTurn) or not isinstance(turn.tool_calls, tuple) \
                     or (turn.content is not None and not isinstance(turn.content, str)):
                 raise StepRunnerContractError('model.generate() must return a ModelTurn')
@@ -445,6 +460,10 @@ class AgentLoopRunner:
                 meter.tag_calls_since(logged, [c.tool_name if c.tool_name in names or c.tool_name in control_names
                                                else 'unavailable' for c in turn.tool_calls
                                                if isinstance(c, ToolCall)])
+
+            if limit.text:
+                # Tools were withheld for the continuation; a call instead of text ends it.
+                turn = limit.unfinished(messages) if turn.tool_calls else limit.whole(turn.content, messages)
 
             if not turn.tool_calls:
                 verdict = await finish.check(turn, refs=refs, request_tools=request_tools, tools=tools,
@@ -621,6 +640,7 @@ class AgentLoopRunner:
                 {'success': False, 'content': '', 'error': error, 'source_refs': []}, ensure_ascii=False)))
 
     def _accepted(self, verdict, calls, results, refs):
+        self.long_reply = self._limit.flag(verdict.text)
         return self._output(verdict.text, StepOutcome.SUCCEEDED, None, calls, results, refs,
                             output=verdict.output, citations=verdict.citations, citation_problems=verdict.problems)
 

@@ -481,9 +481,14 @@ class OpenAICompatibleToolCallingModel:
         finish_reason = getattr(choice, "finish_reason", None)
         if finish_reason == "length":
             usage = getattr(response, 'usage', None)
+            message = getattr(choice, 'message', None)
+            calls = getattr(message, 'tool_calls', None)
             raise ModelOutputLimitError(prompt_tokens=getattr(usage, 'prompt_tokens', None),
                 completion_tokens=getattr(usage, 'completion_tokens', None),
-                output_token_limit=self._max_output_tokens)
+                output_token_limit=self._max_output_tokens,
+                partial_text=getattr(message, 'content', None), had_calls=bool(calls),
+                tool_name=(getattr(getattr(calls[-1], 'function', None), 'name', None)
+                           if isinstance(calls, (list, tuple)) and calls else None))
         if finish_reason == "content_filter":
             raise _final("model response was filtered (finish_reason=content_filter)")
         if finish_reason not in ("stop", "tool_calls"):

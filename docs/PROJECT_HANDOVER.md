@@ -106,6 +106,7 @@ D-088 个性化人设（[方案](persona_plan.md)，第一步，含默认选项�
 - 工具报错不带本机路径（D-130，[方案](tool_error_paths_plan.md)）：文件工具服务端的每个工具都经过 `_host_free`，系统错误改写成固定说明加模型传入的路径；git 的错误行和沙箱输出里的本机路径也去掉。新的文件工具要用 `create_server` 里的 `tool(...)` 注册。
 - 受保护路径不认别名（D-132、D-134，[方案](protected_alias_plan.md)）：写文件按真实文件名再查一次；沙箱不再盖住密钥，而是不挂载（`app/tools/sandbox/workspace_view.py`），工作目录里有密钥时用临时目录拼出 `/work`，运行后由宿主写回改动，没写回的列在结果末尾。
 - 读、列目录、搜索不透露看不到的路径是否存在（D-131，[方案](outside_path_probe_plan.md)）：都经过 `FileAccess._resolve_inside`，最后才查存在。
+- 输出写到上限时接着写（D-135，[方案](output_limit_plan.md)）：`app/agent/output_limit.py` 每次运行最多补救 2 次，回答由宿主拼接，写了一半的工具调用绝不执行；拼接或没写完的回答带 `long_reply` 标志并提示用户。
 - 持续集成和录制回放（D-129，[方案](ci_replay_plan.md)）：`.github/workflows/ci.yml` 在干净的 Windows 上跑 `init.ps1` 和客户端检查；`tests/test_replay.py` 用 `tests/fixtures/replay/` 里录下的模型响应离线重放整个任务。对照失败时的处理办法在 `bench/README.md` 的“录制回放”一节。
 - 服务商适配（D-128，[方案](provider_adapter_plan.md)）：循环请求不再带 JSON 模式，只有路由选择要 JSON；格式修正（工具参数提醒、拆外壳、外壳提醒）收在 `app/agent/answer_repairs.py`，按档案 `answer_repairs` / `AGENT_ANSWER_REPAIRS` 开关，默认关，关掉时 JSON 回答照收并标记；评测报告写 `providers`，`bench/README.md` 有直连基线的跑法。
 - 收尾管道和统一提示（D-127，[方案](finish_pipeline_plan.md)）：单循环的收尾检查移到 `app/agent/loop_finish.py`，按原顺序排成管道，行为由 `tests/test_finish_pipeline.py` 的 57 个对照钉住；完成门控第二次拒绝归为 `rejected`；回答提示的中文收在 `app/agent/notices.py`，随 `usage.notices` 下发，命令行、网页、桌面端只显示。加一种提示：收尾检查设标志，`notices.py` 加两行。
