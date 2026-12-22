@@ -151,6 +151,11 @@ def test_run_specific_text_is_replaced(tmp_path):
     assert 'home folder' in rp.leaks(json.dumps(json.dumps('C:\\Users\\x\\y')), user='', home='/home/jo')
 
 
+def test_windows_error_texts_do_not_depend_on_the_language():
+    texts = [f"[WinError 2] {t}: 'a.py'" for t in ('系统找不到指定的文件。', 'The system cannot find the file specified')]
+    assert {rp.normalized(t) for t in texts} == {"[WinError 2] <text>: 'a.py'"}
+
+
 @pytest.mark.parametrize('text, kind', [
     ('a my-secret-value b', 'key'), ('sk-abcdefghijklmnop1234', 'key'), ('https://relay.test/v1', 'url'),
     (json.dumps('C:\\Users\\someone\\x'), 'home folder'), ('/home/jo/x', 'home folder'),

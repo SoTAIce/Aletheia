@@ -184,11 +184,13 @@ def _result(result, work: Path) -> dict:
 # ---- what is compared ----
 
 _UUID = re.compile(r'[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}')
+_OS_TEXT = re.compile(r'(\[WinError \d+\]) [^:"]*')
 _TIME = re.compile(r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?')
 
 
 def normalized(value, work: Path | None = None):
-    """The value with run-specific text replaced: the work folder, uuids. Times are replaced only when they
+    """The value with run-specific text replaced: the work folder, uuids, and Windows error texts, which come
+    in the machine's language. Times are replaced only when they
     are of this run's kind (with microseconds or a zone); times in a task's own files stay."""
     if isinstance(value, dict):
         return {k: normalized(v, work) for k, v in value.items()}
@@ -200,7 +202,7 @@ def normalized(value, work: Path | None = None):
         # A path in JSON inside JSON has its separators escaped more than once.
         path = r'[\\/]+'.join(re.escape(part) for part in re.split(r'[\\/]+', str(work)))
         value = re.sub(path, '<work>', value, flags=re.IGNORECASE)
-    value = _UUID.sub('<uuid>', value)
+    value = _OS_TEXT.sub(r'\1 <text>', _UUID.sub('<uuid>', value))
     return _TIME.sub(lambda m: '<time>' if re.search(r'\.\d+|Z$|[+-]\d\d:\d\d$', m.group()) else m.group(), value)
 
 
