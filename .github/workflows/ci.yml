@@ -1,0 +1,60 @@
+# Deterministic checks on a clean Windows machine (D-129, docs/ci_replay_plan.md). No secrets, no model
+# calls, no services. Each job runs the same scripts as a developer does.
+name: ci
+
+on:
+  push:
+    branches: [main, 'ci-*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            .github/constraints.txt
+      - name: Install
+        run: python -m pip install -e ".[dev]" -c .github/constraints.txt
+      - name: Health check and tests
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./init.ps1
+
+  client:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: client/go.mod
+          cache-dependency-path: client/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: client/frontend/package-lock.json
+      - name: Install wails3
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+      - name: Build
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File client/build.ps1
+      - name: Checks
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File client/check.ps1
