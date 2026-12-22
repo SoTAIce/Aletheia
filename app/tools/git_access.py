@@ -34,6 +34,7 @@ _ENV_ALLOWED = ('PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSP
                 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'TEMP', 'TMP', 'TMPDIR',
                 'USERNAME', 'USER', 'LOGNAME', 'LANG')
 _FILTER_KEYS = ('clean', 'smudge', 'process')
+_ABSOLUTE_PATH = re.compile(r"""(?:^|[\s'"(=:])(?:[A-Za-z]:[\\/]|[\\/])""")
 
 
 def _safe_env() -> dict[str, str]:
@@ -73,6 +74,16 @@ def _check_filter_str(name: str, value: str | None) -> str | None:
     if not value or len(value) > 200 or '\n' in value or '\r' in value or '\x00' in value:
         raise ValueError(f'invalid {name}')
     return value
+
+
+def _error_line(stderr: str, subcommand: str) -> str:
+    """git's first real error line. Warnings are skipped, and a line naming an absolute path (such as
+    the user's git config) is replaced: it would reach the model provider (D-130)."""
+    lines = (line.strip() for line in stderr.splitlines())
+    first = next((line for line in lines if line and not line.lower().startswith(('warning:', 'hint:'))), '')
+    if not first or _ABSOLUTE_PATH.search(first):
+        return f'git {subcommand} failed'
+    return first[:200]
 
 
 def _format_branch_header(header: str) -> str:
@@ -254,8 +265,7 @@ class GitAccess:
         if completed.returncode != 0:
             if 'dubious ownership' in err_text.lower():
                 raise ValueError('this repository is owned by another user; git refuses to read it')
-            first = next((line.strip() for line in err_text.splitlines() if line.strip()), '')
-            raise ValueError((first or f'git {subcommand} failed')[:200])
+            raise ValueError(_error_line(err_text, subcommand))
         if truncate and len(out_bytes) > GIT_OUTPUT_BYTES:
             return out_bytes[:GIT_OUTPUT_BYTES].decode('utf-8', errors='replace') + _TRUNCATION_NOTE
         return out_bytes.decode('utf-8', errors='replace')

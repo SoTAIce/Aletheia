@@ -2162,7 +2162,7 @@
      },
      {
       "role": "tool",
-      "content": "{\"call_id\": \"call_6\", \"tool_name\": \"read_file\", \"success\": false, \"content\": \"Error executing tool read_file: [WinError 2] <text>: '<work>\\\\\\\\root\\\\\\\\parse_duration.py'\", \"error\": \"Error executing tool read_file: [WinError 2] <text>: '<work>\\\\\\\\root\\\\\\\\parse_duration.py'\", \"source_refs\": []}",
+      "content": "{\"call_id\": \"call_6\", \"tool_name\": \"read_file\", \"success\": false, \"content\": \"Error executing tool read_file: file or directory not found: 'parse_duration.py'\", \"error\": \"Error executing tool read_file: file or directory not found: 'parse_duration.py'\", \"source_refs\": []}",
       "tool_call_id": "call_6"
      }
     ]

@@ -26,7 +26,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath
 
 from app.tools.filesystem.file_access import is_protected_write_path, is_secret_path
 
@@ -45,6 +45,26 @@ def host_call_timeout_seconds(limits: 'SandboxLimits | None' = None) -> float:
     plus room for container start-up on Docker Desktop.
     """
     return (limits or SandboxLimits()).timeout_seconds + 30 + 10 + 20
+
+
+def host_path_pattern(paths) -> re.Pattern | None:
+    """Matches these host directories in the docker CLI's messages (D-130): with either slash, and as
+    Docker Desktop writes a Windows drive (/host_mnt/c/..., /run/desktop/mnt/host/c/...)."""
+    forms = set()
+    for path in (p if isinstance(p, PurePath) else PurePath(p) for p in paths):
+        parts = [re.escape(part) for part in path.parts[1:]]
+        drive = path.drive[:1] if re.fullmatch(r'[A-Za-z]:', path.drive) else ''
+        # A one-part POSIX path (/tmp, /root) also exists inside the container: leave it alone.
+        if not path.is_absolute() or len(parts) < (1 if drive else 2):
+            continue
+        body = r'[\\/]+'.join(parts)
+        if drive:
+            forms.add(rf'(?i:(?:{drive}:[\\/]+|/(?:host_mnt|run/desktop/mnt/host)/{drive}/){body})')
+        else:
+            forms.add(re.escape(path.anchor) + body)
+    if not forms:
+        return None
+    return re.compile(f"(?:{'|'.join(sorted(forms, key=len, reverse=True))})(?![\\w-])")
 
 
 class SandboxError(RuntimeError):
@@ -114,6 +134,9 @@ class DockerSandbox:
             tuple(part.lower() for part in d.relative_to(self.workspace).parts)
             for d in (Path(x).resolve() for x in denied)
             if d != self.workspace and d.is_relative_to(self.workspace))
+        temp = tempfile.gettempdir()
+        self._host_paths = host_path_pattern(
+            {root.absolute(), self.workspace, os.path.expanduser('~'), temp, os.path.realpath(temp)})
         self.image, self.limits, self.docker = image, limits, docker
         self._popen, self._run = popen, run
 
@@ -300,6 +323,9 @@ class DockerSandbox:
                 proc.kill()
         reader.join(timeout=5)
         text = kept.decode('utf-8', errors='replace')
+        if self._host_paths is not None:
+            # When docker itself fails, its message names the mounted folders.
+            text = self._host_paths.sub('<host path>', text)
         truncated = total[0] > len(kept) or len(text) > lim.output_chars
         return RunResult(None if timed_out else proc.returncode, timed_out,
                          text[:lim.output_chars], truncated, time.monotonic() - started)

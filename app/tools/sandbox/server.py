@@ -18,25 +18,26 @@ RUN_TOOLS = frozenset({'run_tests', 'run_python'})
 READ_ONLY_RUN_TOOL = 'run_python_code'   # offered only to read-only tasks (D-028)
 
 
-def run_tests_text(sandbox: DockerSandbox, path: str = '') -> str:
+def _summary(run) -> str:
     try:
-        return sandbox.run_tests(path or None).summary()
+        return run().summary()
     except SandboxError as exc:
         raise ValueError(str(exc)) from None
+    except OSError as exc:
+        # Only the type name: the text names host paths, such as the user's temp folder (D-130).
+        raise ValueError(f'the sandbox run failed on the host: {type(exc).__name__}') from None
+
+
+def run_tests_text(sandbox: DockerSandbox, path: str = '') -> str:
+    return _summary(lambda: sandbox.run_tests(path or None))
 
 
 def run_python_text(sandbox: DockerSandbox, path: str, args: list[str] | None = None) -> str:
-    try:
-        return sandbox.run_python(path, args or ()).summary()
-    except SandboxError as exc:
-        raise ValueError(str(exc)) from None
+    return _summary(lambda: sandbox.run_python(path, args or ()))
 
 
 def run_python_code_text(sandbox: DockerSandbox, code: str) -> str:
-    try:
-        return sandbox.run_python_code(code).summary()
-    except SandboxError as exc:
-        raise ValueError(str(exc)) from None
+    return _summary(lambda: sandbox.run_python_code(code))
 
 
 def create_server(workspace: Path, sandbox: DockerSandbox | None = None, denied=()) -> FastMCP:

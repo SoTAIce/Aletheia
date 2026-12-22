@@ -1,7 +1,9 @@
 ﻿"""Start from the project root with python -m app.tools.filesystem.server."""
 
 import argparse
-from pathlib import Path
+import errno
+import functools
+from pathlib import Path, PureWindowsPath
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
@@ -11,6 +13,52 @@ from app.tools.filesystem.file_access import FileAccess
 # What each tool does to the workspace, for the host (D-087).
 READ = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
+
+_SHOWN_PATH_CHARS = 200
+
+
+def _plain_error(exc: OSError, path) -> OSError:
+    """The same kind of error, saying what happened without the host's absolute paths (D-130)."""
+    if exc.errno == errno.ENOSPC:
+        return OSError("no space left on the disk")
+    kinds = (
+        (FileNotFoundError, "file or directory not found"),
+        (PermissionError, "access denied, or the file is in use"),
+        (FileExistsError, "file already exists (overwrite is false)"),
+        (NotADirectoryError, "not a directory"),
+        (IsADirectoryError, "is a directory"),
+    )
+    kind, text = next(((k, t) for k, t in kinds if isinstance(exc, k)), (OSError, None))
+    if text is None:
+        text = ("the file system refused this path" if exc.errno in (errno.EINVAL, errno.ENAMETOOLONG)
+                else "the file system reported an error")
+    if not isinstance(path, str):
+        return kind(text)
+    if path.startswith("/") or PureWindowsPath(path).anchor:
+        return kind(f"{text}: the given path")
+    shown = path if len(path) <= _SHOWN_PATH_CHARS else path[:_SHOWN_PATH_CHARS] + "..."
+    return kind(f"{text}: {shown!r}")
+
+
+def _host_free(function):
+    """FastMCP sends str(exception) to the model, and system errors name absolute paths (D-130).
+
+    Our own messages (ValueError, TypeError, an OSError without errno) pass unchanged; a system
+    error is reworded; anything unexpected is reduced to its type name, as in the loop (D-033).
+    """
+    @functools.wraps(function)
+    def call(**arguments):
+        try:
+            return function(**arguments)
+        except OSError as exc:
+            if exc.errno is None and exc.filename is None:
+                raise
+            raise _plain_error(exc, arguments.get("path")) from exc
+        except (ValueError, TypeError):
+            raise
+        except Exception as exc:
+            raise RuntimeError(f"the tool failed: {type(exc).__name__}") from exc
+    return call
 
 
 def create_server(
@@ -30,7 +78,11 @@ def create_server(
     )
     mcp = FastMCP("AletheiaFilesystem")
 
-    @mcp.tool(annotations=READ)
+    def tool(annotations: ToolAnnotations):
+        """Register a tool; every tool goes through _host_free."""
+        return lambda function: mcp.tool(annotations=annotations)(_host_free(function))
+
+    @tool(READ)
     def read_file(path: str, start_line: int | None = None, max_lines: int | None = None) -> str:
         """Read a text file relative to the configured READ root.
 
@@ -45,7 +97,7 @@ def create_server(
         """
         return file_access.read_file(path, start_line=start_line, max_lines=max_lines)
 
-    @mcp.tool(annotations=READ)
+    @tool(READ)
     def search_files(pattern: str, path: str = ".", glob: str | None = None, regex: bool = False,
                      ignore_case: bool = False, max_results: int = 50) -> dict:
         """Find lines containing pattern in text files under path (a directory or one file)
@@ -71,7 +123,7 @@ def create_server(
                 return destination.relative_to(read_root).as_posix()
             return None
 
-        @mcp.tool(annotations=WRITE)
+        @tool(WRITE)
         def write_file(path: str, content: str, overwrite: bool = False) -> str:
             """Write UTF-8 text relative to the configured WRITE root.
 
@@ -88,7 +140,7 @@ def create_server(
                 return f"File written successfully. Read it with read_file(path={read_path!r})."
             return "File written successfully. The destination is outside the configured READ root."
 
-        @mcp.tool(annotations=WRITE)
+        @tool(WRITE)
         def edit_file(path: str, old: str, new: str, replace_all: bool = False) -> str:
             """Change part of an existing UTF-8 file under the WRITE root by replacing text (D-087).
 
@@ -121,7 +173,7 @@ def create_server(
                          f"start_line={max(1, done['line'] - 5)}, max_lines=40).")
             return text
 
-    @mcp.tool(annotations=READ)
+    @tool(READ)
     def list_directory(path: str = ".", offset: int = 0, limit: int = 50) -> dict:
         """List files and directories under the configured READ root."""
         return file_access.list_directory(path=path, offset=offset, limit=limit)
@@ -129,7 +181,7 @@ def create_server(
     from app.tools.git_access import GIT_BLAME_DEFAULT_LINES, GIT_LOG_DEFAULT, GitAccess
     git = GitAccess.detect(root, tuple(denied))
     if git is not None:
-        @mcp.tool(annotations=READ)
+        @tool(READ)
         def git_status() -> str:
             """Show git branch and working-tree changes under the configured READ root (read-only).
 
@@ -137,7 +189,7 @@ def create_server(
             """
             return git.status()
 
-        @mcp.tool(annotations=READ)
+        @tool(READ)
         def git_log(
             path: str | None = None,
             ref: str | None = None,
@@ -158,7 +210,7 @@ def create_server(
                 since=since, author=author, grep=grep, pickaxe=pickaxe,
             )
 
-        @mcp.tool(annotations=READ)
+        @tool(READ)
         def git_diff(
             path: str | None = None,
             base: str | None = None,
@@ -174,7 +226,7 @@ def create_server(
             """
             return git.diff(path=path, base=base, target=target, staged=staged, stat_only=stat_only)
 
-        @mcp.tool(annotations=READ)
+        @tool(READ)
         def git_show(
             ref: str,
             path: str | None = None,
@@ -187,7 +239,7 @@ def create_server(
             """
             return git.show(ref=ref, path=path, stat_only=stat_only)
 
-        @mcp.tool(annotations=READ)
+        @tool(READ)
         def git_blame(
             path: str,
             start_line: int = 1,
