@@ -1,6 +1,7 @@
 """What the model sees of a tool result: inline, or a bounded preview of an archived original (D-052).
 
-Moved out of ContextManager in stage 5c without changing a byte of any view.
+Moved out of ContextManager in stage 5c without changing a byte of any view. Since D-137 the preview
+of program output shows its start and its end.
 """
 
 from dataclasses import asdict
@@ -10,6 +11,9 @@ import hashlib
 import json
 
 from app.services.context_budget import ContextBudget
+from app.tools.sandbox.output import OUTPUT_TOOLS, shorten
+
+REST_HINT = '; read them with read_context_artifact, offset {offset}'
 
 
 class ToolResultProjector:
@@ -61,7 +65,10 @@ class ToolResultProjector:
             ref = await asyncio.to_thread(self.archive.save_text, text, kind='tool',
                 metadata={'call_id': result.call_id, 'tool_name': result.tool_name,
                           'success': result.success, 'format': 'text' if text is result.content else 'json'})
-            view.update(content=result.content[:self.tool_preview_chars], storage_ref=ref, truncated=True,
+            preview = result.content[:self.tool_preview_chars]
+            if text is result.content and result.tool_name in OUTPUT_TOOLS:
+                preview = shorten(text, self.tool_preview_chars, REST_HINT)
+            view.update(content=preview, storage_ref=ref, truncated=True,
                         total_chars=len(text))
             if view['error']:
                 view['error'] = view['error'][:self.tool_preview_chars]

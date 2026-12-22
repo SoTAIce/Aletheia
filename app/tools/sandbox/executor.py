@@ -4,7 +4,7 @@ Every run starts a fresh container from a fixed image with fixed limits
 (docs/sandbox_execution_design.md section 6.2). Models never choose limits,
 images, mounts or commands: callers can only run one workspace Python file or
 pytest. Only the per-task workspace is mounted. Output is capped while it is
-read, a timeout kills and removes the container, and results carry no host
+read, keeping its start and its end (D-137), a timeout kills and removes the container, and results carry no host
 details beyond exit code, flags and capped output.
 run_python_code runs a short inline snippet with the workspace mounted read-only,
 so read-only tasks can compute values without changing any file (D-028).
@@ -29,6 +29,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePath, PurePosixPath
 
 from app.tools.filesystem.file_access import is_secret_path
+from app.tools.sandbox.output import BothEnds
 from app.tools.sandbox.workspace_view import ViewError, WorkspaceView, discard, unsaved_note
 
 DEFAULT_IMAGE = 'aletheia-sandbox:py313'
@@ -290,17 +291,20 @@ class DockerSandbox:
             proc = self._popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
         except OSError as exc:
             raise SandboxError('docker is not available') from exc
-        kept, total = bytearray(), [0]
-        cap = max_read_bytes if max_read_bytes is not None else lim.output_chars * 4
+        # An analysis run's envelope is read from the start, whole or not at all; other output keeps both ends.
+        kept, total, ends = bytearray(), [0], BothEnds(lim.output_chars) if max_read_bytes is None else None
 
         def drain():
             while True:
                 chunk = proc.stdout.read(65536)
                 if not chunk:
                     return
+                if ends is not None:
+                    ends.feed(chunk)
+                    continue
                 total[0] += len(chunk)
-                if len(kept) < cap:
-                    kept.extend(chunk[:cap - len(kept)])
+                if len(kept) < max_read_bytes:
+                    kept.extend(chunk[:max_read_bytes - len(kept)])
 
         reader = threading.Thread(target=drain, daemon=True)
         reader.start()
@@ -315,13 +319,18 @@ class DockerSandbox:
             except subprocess.TimeoutExpired:
                 proc.kill()
         reader.join(timeout=5)
-        text = kept.decode('utf-8', errors='replace')
-        if self._host_paths is not None:
-            # When docker itself fails, its message names the mounted folders.
-            text = self._host_paths.sub('<host path>', text)
-        truncated = total[0] > len(kept) or len(text) > lim.output_chars
+        # When docker itself fails, its message names the mounted folders: hide them.
+        if ends is not None:
+            ends.feed(b'', final=True)
+            text, truncated = ends.result(self._host_paths)
+        else:
+            text = kept.decode('utf-8', errors='replace')
+            if self._host_paths is not None:
+                text = self._host_paths.sub('<host path>', text)
+            truncated = total[0] > len(kept) or len(text) > lim.output_chars
+            text = text[:lim.output_chars]
         return RunResult(None if timed_out else proc.returncode, timed_out,
-                         text[:lim.output_chars], truncated, time.monotonic() - started)
+                         text, truncated, time.monotonic() - started)
 
     def remove(self, name: str) -> None:
         self._run([self.docker, 'rm', '-f', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

@@ -61,7 +61,7 @@ def create_server(workspace: Path, sandbox: DockerSandbox | None = None, denied=
         """Run one .py file from the workspace in the same isolated sandbox.
 
         path: .py file relative to the workspace; args: up to 16 short plain strings.
-        Returns "exit code N; seconds" then combined stdout/stderr (truncated when long).
+        Returns "exit code N; seconds" then combined stdout/stderr (the middle is left out when long).
         """
         return run_python_text(sandbox, path, args)
 
@@ -72,7 +72,7 @@ def create_server(workspace: Path, sandbox: DockerSandbox | None = None, denied=
         code: Python source, at most 8000 characters; print what you need. The working directory is the
         workspace, mounted READ-ONLY: you can import and call its modules but cannot create or change files
         there (only /tmp is writable). No network, Python 3.13, 30 seconds, 512MB memory.
-        Returns "exit code N; seconds" then combined stdout/stderr (truncated when long).
+        Returns "exit code N; seconds" then combined stdout/stderr (the middle is left out when long).
         """
         return run_python_code_text(sandbox, code)
 

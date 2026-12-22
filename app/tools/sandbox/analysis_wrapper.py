@@ -31,6 +31,23 @@ def _emit(nonce, payload):
     sys.stdout.flush()
 
 
+def _shorten(text):
+    """The start and the end of long output, as app/tools/sandbox/output.py does it on the host (D-137)."""
+    if len(text) <= MAX_OUTPUT_CHARS:
+        return text
+    room = MAX_OUTPUT_CHARS - 80
+    head = text[:room // 4]
+    cut = head.rfind('\n') + 1
+    if cut > len(head) // 2:
+        head = head[:cut]
+    tail = text[-(room - len(head)):]
+    cut = tail.find('\n') + 1
+    if 0 < cut < len(tail) // 2:
+        tail = tail[cut:]
+    left = len(text) - len(head) - len(tail)
+    return head + ('' if head.endswith('\n') else '\n') + '[... %d characters omitted here ...]\n' % left + tail
+
+
 def _collect_files(out_dir):
     files = []
     skipped = []
@@ -120,7 +137,7 @@ def _main():
         else:
             text = str(raw_out)
         output_truncated = len(text) > MAX_OUTPUT_CHARS
-        output = text[:MAX_OUTPUT_CHARS]
+        output = _shorten(text)
         files, skipped = _collect_files(OUT_DIR)
         _emit(nonce, {
             'exit_code': exit_code,

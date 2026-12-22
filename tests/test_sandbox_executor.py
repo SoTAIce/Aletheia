@@ -102,7 +102,7 @@ def _sandbox(workspace, proc, **limits):
 def test_output_is_capped_while_reading(workspace):
     sandbox, calls, _ = _sandbox(workspace, FakeProc(b'y' * 500_000, 0), output_chars=1000)
     result = sandbox.run_python('main.py')
-    assert result.exit_code == 0 and result.truncated and len(result.output) == 1000
+    assert result.exit_code == 0 and result.truncated and 900 < len(result.output) <= 1000
     assert '[output truncated]' in result.summary()
 
 

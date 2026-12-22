@@ -14,6 +14,7 @@ import time
 
 from app.agent.step_models import ToolDefinition, ToolOutput
 from app.tools.sandbox.executor import SandboxError, SandboxLimits
+from app.tools.sandbox.output import MIN_LIMIT, shorten
 
 logger = logging.getLogger(__name__)
 
@@ -309,18 +310,16 @@ class AnalysisTool:
         sections = [header]
         if envelope['note']:
             sections.append(envelope['note'])
-        if envelope['output']:
-            sections.append(envelope['output'])
+        after = []
         if saved_lines:
-            sections.append('\nFiles saved:\n' + '\n'.join(saved_lines))
+            after.append('\nFiles saved:\n' + '\n'.join(saved_lines))
         if skipped_lines:
-            sections.append('\nSkipped:\n' + '\n'.join(f'- {reason}' for reason in skipped_lines))
-        result_text = '\n'.join(sections)
-        if len(result_text) > self._max_chars:
-            suffix = '\n[truncated]'
-            keep = max(0, self._max_chars - len(suffix))
-            result_text = result_text[:keep] + suffix
-        return result_text
+            after.append('\nSkipped:\n' + '\n'.join(f'- {reason}' for reason in skipped_lines))
+        if envelope['output']:
+            # The printed text gives way first, so the list of saved files stays whole (D-137).
+            room = self._max_chars - sum(len(part) + 1 for part in (*sections, *after))
+            sections.append(shorten(envelope['output'], max(room, MIN_LIMIT)))
+        return shorten('\n'.join([*sections, *after]), self._max_chars)
 
     async def invoke(self, arguments) -> ToolOutput:
         if not isinstance(arguments, dict) or set(arguments) != {'code'}:

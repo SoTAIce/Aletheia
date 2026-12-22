@@ -125,7 +125,7 @@ def test_process_bomb_is_capped(box):
 
 def test_huge_output_is_truncated(box):
     result = box.run('import sys\nfor _ in range(200): sys.stdout.write("x" * 50000)')
-    assert result.exit_code == 0 and result.truncated and len(result.output) == 20_000
+    assert result.exit_code == 0 and result.truncated and 19_000 < len(result.output) <= 20_000
 
 
 def test_pytest_runs_and_reports(box):
