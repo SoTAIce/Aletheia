@@ -245,7 +245,8 @@ def test_ordinary_output_is_unchanged(root):
 @pytest.mark.parametrize('name', ['run_tests_text', 'run_python_text', 'run_python_code_text'])
 def test_a_temp_folder_failure_gives_only_the_type(root, monkeypatch, name):
     box = DockerSandbox(root)
-    monkeypatch.setattr(executor.tempfile, 'TemporaryDirectory', system_error(errno.EACCES, str(root)))
+    (root / '.env').write_text('x', encoding='utf-8')          # the run needs its own folder (D-134)
+    monkeypatch.setattr(executor.tempfile, 'mkdtemp', system_error(errno.EACCES, str(root)))
     (root / 'a.py').write_text('', encoding='utf-8')
     argument = {'run_tests_text': (), 'run_python_text': ('a.py',), 'run_python_code_text': ('1',)}[name]
     with pytest.raises(ValueError) as caught:

@@ -6,10 +6,13 @@ init.ps1 never depends on Docker.
 """
 
 import os
+import shutil
+import tempfile
+from pathlib import Path
 
 import pytest
 
-from app.tools.sandbox.executor import DockerSandbox, SandboxLimits
+from app.tools.sandbox.executor import DockerSandbox, SandboxError, SandboxLimits
 
 pytestmark = pytest.mark.skipif(os.environ.get('ALETHEIA_DOCKER_TESTS') != '1',
                                 reason='set ALETHEIA_DOCKER_TESTS=1 to run real-container tests')
@@ -173,25 +176,82 @@ def test_inline_code_can_import_but_not_change_the_workspace(box):
     assert (box.work / 'calc.py').read_text(encoding='utf-8') == source
 
 
-def test_secrets_are_masked_and_auto_run_paths_are_frozen(box):
-    for name, text in {'.env': 'API_KEY=topsecret', 'sub/.env': 'NESTED=topsecret',
-                       '.git/config': '[remote] token=topsecret', '.github/workflows/ci.yml': 'on: push'}.items():
-        path = box.work / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding='utf-8')
-    result = box.run(
-        'import os\n'
-        'print("ENV", repr(open(".env").read()), repr(open("sub/.env").read()))\n'
-        'print("GIT", sorted(os.listdir(".git")))\n'
-        'for p in (".env", ".git/hooks", ".github/workflows/ci.yml", ".github/new.yml"):\n'
-        '    try:\n'
-        '        open(p, "w").write("x"); print("WROTE", p)\n'
-        '    except OSError as e: print("DENIED", p)\n'
-        'open("ok.txt", "w").write("fine"); print("WROTE ok.txt")\n')
-    assert result.exit_code == 0, result.output
-    out = result.output
-    assert "ENV '' ''" in out and 'GIT []' in out and 'topsecret' not in out
-    assert out.count('DENIED') == 4 and 'WROTE ok.txt' in out
-    assert (box.work / '.env').read_text(encoding='utf-8') == 'API_KEY=topsecret'
-    assert (box.work / '.github/workflows/ci.yml').read_text(encoding='utf-8') == 'on: push'
-    assert not (box.work / '.github/new.yml').exists() and (box.work / 'ok.txt').exists()
+SECRET_SPELLINGS = ('.env', '.ENV', '.Env', 'ENV~1', '.git/config', '.GIT/config', 'GIT~1/config', 'sub/.env', 'SUB/.env',
+                    'sub/.ENV', 'long_directory/.env', 'LONG_DIRECTORY/.env', 'LONG_D~1/.env', 'long_directory/ENV~1',
+                    'closed_folder/private.py', 'CLOSED_FOLDER/private.py', 'CLOSED~1/private.py')
+WRITE_SPELLINGS = ('.git/hooks/pre-commit', '.GIT/hooks/pre-commit', 'GIT~1/hooks/pre-commit', '.github/new.yml',
+                   '.GITHUB/new.yml', 'GITHUB~1/new.yml', '.github/ci.yml', '.GITHUB/ci.yml', 'closed_folder/new.txt',
+                   'CLOSED~1/new.txt', '.env', '.ENV', 'ENV~1')
+
+
+def _drives(tmp_path_factory):
+    """The temp drive, and the drive of this checkout when it is another one: short names differ by drive."""
+    yield tmp_path_factory.mktemp('drive')
+    here = Path(__file__).resolve()
+    if os.name == 'nt' and here.drive.lower() != Path(tempfile.gettempdir()).drive.lower():
+        yield Path(tempfile.mkdtemp(prefix='aletheia-sbx-test-', dir=here.drive + '\\'))
+
+
+def test_no_spelling_reaches_a_protected_path(box, tmp_path_factory):
+    """Windows drives answer to other cases and to short names inside the container too (D-134)."""
+    for base in _drives(tmp_path_factory):
+        try:
+            root = base / 'w'
+            for name, text in {'.env': 'topsecret', 'sub/.env': 'topsecret', 'long_directory/.env': 'topsecret',
+                               'long_directory/a.txt': 'a', '.git/config': 'topsecret', '.git/hooks/keep': 'k',
+                               '.github/ci.yml': 'on: push', 'closed_folder/private.py': 'print("topsecret")',
+                               'src/m.py': 'V = 1'}.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text, encoding='utf-8')
+            protected = {p: p.read_bytes() for d in ('.git', '.github', 'closed_folder') for p in (root / d).rglob('*')
+                         if p.is_file()} | {root / n: b'topsecret' for n in ('.env', 'sub/.env', 'long_directory/.env')}
+            (root / 'probe.py').write_text(f'''
+import os
+import shutil
+import tempfile
+from pathlib import Path
+for p in {SECRET_SPELLINGS!r}:
+    try: print("READ", p, repr(open(p).read()))
+    except OSError as e: pass
+print("YML", open(".github/ci.yml").read())
+for p in {WRITE_SPELLINGS!r}:
+    try:
+        os.makedirs(os.path.dirname(p) or ".", exist_ok=True); open(p, "w").write("payload")
+    except OSError as e: pass
+for p in (".git", ".GIT", ".github", ".env"):
+    try: os.rename(p, "moved")
+    except OSError as e: pass
+os.symlink(".git", "lnk")
+open("src/new.py", "w").write("n"); open("SRC/upper.py", "w").write("u")
+open("out.csv", "w").write("1,2"); open("long_directory/out.csv", "w").write("3,4")
+open("tmp", "w").write("replaced"); os.replace("tmp", "long_directory/a.txt")
+print("DONE")
+''', encoding='utf-8')
+            sandbox = DockerSandbox(root, limits=SandboxLimits(timeout_seconds=20), denied=(root / 'closed_folder',))
+            result = sandbox.run_python('probe.py')
+            assert result.exit_code == 0 and 'DONE' in result.output, result.output
+            assert 'READ' not in result.output and 'topsecret' not in result.output, result.output
+            assert 'YML on: push' in result.output                                    # readable, as before
+            now = {p: p.read_bytes() for d in ('.git', '.github', 'closed_folder') for p in (root / d).rglob('*')
+                   if p.is_file()} | {root / n: (root / n).read_bytes() for n in ('.env', 'sub/.env', 'long_directory/.env')}
+            assert now == protected
+            for name, text in {'src/new.py': 'n', 'src/upper.py': 'u', 'out.csv': '1,2', 'long_directory/out.csv': '3,4',
+                               'long_directory/a.txt': 'replaced'}.items():
+                assert (root / name).read_text(encoding='utf-8') == text, name
+            assert not os.path.lexists(root / 'lnk') and any('.git' in line for line in result.unsaved)
+            for spelling in ('CLOSED~1/private.py', 'CLOSED_FOLDER/private.py', '.GIT/config'):
+                with pytest.raises(SandboxError):
+                    sandbox.run_python(spelling)
+        finally:
+            shutil.rmtree(base, ignore_errors=True)
+    assert not list(Path(tempfile.gettempdir()).glob('aletheia-sbx-????????'))
+
+
+def test_read_only_runs_see_no_secret_and_change_nothing(box):
+    (box.work / '.env').write_text('topsecret', encoding='utf-8')
+    (box.work / 'data.txt').write_text('42', encoding='utf-8')
+    result = box.sandbox.run_python_code(
+        'import os\nprint(open("data.txt").read(), os.path.exists(".env"), os.path.exists(".ENV"))\n'
+        'try: open("x", "w")\nexcept OSError: print("DENIED")')
+    assert '42 False False' in result.output and 'DENIED' in result.output, result.output
+    assert not (box.work / 'x').exists() and result.unsaved == ()

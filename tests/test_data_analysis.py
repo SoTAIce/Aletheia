@@ -94,7 +94,6 @@ def test_existing_sandbox_build_command_unchanged(tmp_path):
     (tmp_path / 'main.py').write_text('print(1)\n', encoding='utf-8')
     sandbox = DockerSandbox(tmp_path)
     resolved = tmp_path.resolve()
-    empty = str(tmp_path / 'empty')
 
     expected_rw = [
         'docker', 'run', '--rm', '--name', 'n1', '--label', LABEL,
@@ -111,17 +110,17 @@ def test_existing_sandbox_build_command_unchanged(tmp_path):
 
     assert sandbox.build_command(
         ['python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '--color=no'],
-        'n1', workspace_mode='rw', empty_file=empty,
+        'n1', workspace_mode='rw',
     ) == [*expected_rw, 'python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '--color=no']
 
     assert sandbox.build_command(
         ['python', '/work/main.py'],
-        'n1', workspace_mode='rw', empty_file=empty,
+        'n1', workspace_mode='rw',
     ) == [*expected_rw, 'python', '/work/main.py']
 
     assert sandbox.build_command(
         ['python', '-c', 'print(1)'],
-        'n1', workspace_mode='ro', empty_file=empty,
+        'n1', workspace_mode='ro',
     ) == [*expected_ro, 'python', '-c', 'print(1)']
 
 

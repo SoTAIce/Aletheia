@@ -161,14 +161,16 @@ def test_the_file_tools_treat_a_closed_folder_as_missing(tmp_path):
     assert files.read_file('open.txt').startswith('hello')
 
 
-def test_the_sandbox_masks_a_closed_folder_and_refuses_to_run_in_it(tmp_path):
+def test_the_sandbox_leaves_out_a_closed_folder_and_refuses_to_run_in_it(tmp_path, tmp_path_factory):
     from app.tools.sandbox.executor import DockerSandbox, SandboxError
     (tmp_path / 'Private').mkdir()
     (tmp_path / 'Private' / 'run.py').write_text('print(1)', encoding='utf-8')
     (tmp_path / 'ok.py').write_text('print(1)', encoding='utf-8')
     box = DockerSandbox(tmp_path, denied=(tmp_path / 'private',))
-    flags = box.protected_mounts('empty')
-    assert '/work/Private:ro,size=4k' in ' '.join(flags)
+    shown = tmp_path_factory.mktemp('run') / 'work'
+    flags = box._view('rw').build(shown)
+    assert flags == ['--volume', f'{shown}:/work:rw']            # nothing of the workspace is mounted
+    assert [p.name for p in shown.iterdir()] == ['ok.py']
     with pytest.raises(SandboxError):
         box._workspace_path('Private/run.py', kind='file')
     assert box._workspace_path('ok.py', kind='file') == '/work/ok.py'

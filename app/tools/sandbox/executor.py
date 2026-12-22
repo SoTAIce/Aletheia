@@ -8,8 +8,8 @@ read, a timeout kills and removes the container, and results carry no host
 details beyond exit code, flags and capped output.
 run_python_code runs a short inline snippet with the workspace mounted read-only,
 so read-only tasks can compute values without changing any file (D-028).
-Secret files and directories inside the workspace are masked with empty mounts, and
-existing auto-run locations (.github, .vscode, ...) are mounted read-only (D-029).
+Secret files and directories and closed folders are left out of what is mounted, and existing
+auto-run locations (.github, .vscode, ...) are mounted read-only (D-029, D-134: workspace_view.py).
 
 This is isolation against faulty or ordinary malicious code, not against
 kernel exploits (see design section 10).
@@ -25,16 +25,17 @@ import tempfile
 import threading
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePath, PurePosixPath
 
-from app.tools.filesystem.file_access import is_protected_write_path, is_secret_path
+from app.tools.filesystem.file_access import is_secret_path
+from app.tools.sandbox.workspace_view import ViewError, WorkspaceView, discard, unsaved_note
 
 DEFAULT_IMAGE = 'aletheia-sandbox:py313'
 LABEL = 'aletheia.sandbox=1'
 MASK_SCAN_LIMIT = 20_000                     # workspace entries checked for secrets per run
 SANDBOX_TOOLS = frozenset({'run_tests', 'run_python', 'run_python_code'})
-_SCAN_SKIP = frozenset({'.venv', 'venv', 'node_modules', '__pycache__'})
+COMMAND_CHARS = 32_000                       # Windows refuses command lines above 32,767
 _ARG = re.compile(r'[\w .,:=+@/-]{0,200}')
 
 
@@ -90,6 +91,7 @@ class RunResult:
     output: str
     truncated: bool
     seconds: float
+    unsaved: tuple[str, ...] = ()            # files the host did not copy back (D-134)
 
     @property
     def killed(self) -> bool:
@@ -104,7 +106,7 @@ class RunResult:
         else:
             status = f'exit code {self.exit_code}'
         note = ' [output truncated]' if self.truncated else ''
-        return f'{status}; {self.seconds:.1f}s{note}\n{self.output}'
+        return f'{status}; {self.seconds:.1f}s{note}\n{self.output}{unsaved_note(self.unsaved)}'
 
 
 @dataclass(frozen=True)
@@ -129,10 +131,11 @@ class DockerSandbox:
             raise SandboxError('workspace must be an existing directory')
         self.workspace = root.resolve(strict=True)
         # Folders the user closed to the agent (workspace-001) inside the workspace, as lower-case
-        # relative parts: masked with empty mounts like secrets, and refused as run paths.
+        # relative parts: left out of the container like secrets, and refused as run paths.
+        self._denied_folders = tuple(Path(x).resolve() for x in denied)
         self._denied = frozenset(
             tuple(part.lower() for part in d.relative_to(self.workspace).parts)
-            for d in (Path(x).resolve() for x in denied)
+            for d in self._denied_folders
             if d != self.workspace and d.is_relative_to(self.workspace))
         temp = tempfile.gettempdir()
         self._host_paths = host_path_pattern(
@@ -153,13 +156,20 @@ class DockerSandbox:
             current = current / part
             if current.is_symlink():
                 raise SandboxError('links are not allowed')
-        if self._is_denied(posix.parts):
+        # Windows finds one file under several names; the container only has the real one (D-134).
+        real = Path(os.path.realpath(host))
+        if not real.is_relative_to(self.workspace):
+            raise SandboxError('path must stay inside the workspace')
+        parts = real.relative_to(self.workspace).parts
+        if self._is_denied(parts):
             raise SandboxError('path is in a folder the user has closed to the agent')
+        if is_secret_path(parts):
+            raise SandboxError('path is protected')
         if kind == 'file' and not host.is_file():
             raise SandboxError('file does not exist in the workspace')
         if kind == 'any' and not host.exists():
             raise SandboxError('path does not exist in the workspace')
-        return str(PurePosixPath('/work', *posix.parts))
+        return str(PurePosixPath('/work', *parts))
 
     def _args(self, args) -> list[str]:
         args = list(args or ())
@@ -172,56 +182,27 @@ class DockerSandbox:
         lowered = tuple(part.lower() for part in parts)
         return any(lowered[:len(d)] == d for d in self._denied)
 
-    # ---- protected paths inside the workspace (D-029) ----
-    def protected_mounts(self, empty_file: str | None, *, workspace_mode: str = 'rw') -> list[str]:
-        """Mount flags that hide secrets and freeze existing auto-run paths for one run."""
-        flags, seen, stack = [], 0, [(self.workspace, (), False)]
-        while stack:
-            directory, parts, frozen = stack.pop()   # frozen: already inside a read-only mount
-            try:
-                children = sorted(os.scandir(directory), key=lambda e: e.name)
-            except OSError:
-                continue
-            for entry in children:
-                seen += 1
-                if seen > MASK_SCAN_LIMIT:
-                    raise SandboxError('workspace has too many files to check for secrets')
-                rel = (*parts, entry.name)
-                target = str(PurePosixPath('/work', *rel))
-                if entry.is_symlink():
-                    continue
-                if entry.is_dir():
-                    if self._is_denied(rel):
-                        flags += ['--tmpfs', f'{target}:ro,size=4k']
-                        continue
-                    if entry.name.lower() in _SCAN_SKIP:
-                        continue
-                    if is_secret_path(rel):
-                        flags += ['--tmpfs', f'{target}:ro,size=4k']     # an empty, unwritable directory
-                        continue
-                    freeze = workspace_mode == 'rw' and not frozen and is_protected_write_path(rel)
-                    if freeze:
-                        flags += ['--volume', f'{entry.path}:{target}:ro']
-                    stack.append((entry.path, rel, frozen or freeze))   # secrets inside still get masked
-                elif entry.is_file():
-                    if is_secret_path(rel) or self._is_denied(rel):
-                        if empty_file is None:
-                            raise SandboxError('an empty mask file is required')
-                        flags += ['--volume', f'{empty_file}:{target}:ro']
-                    elif workspace_mode == 'rw' and not frozen and is_protected_write_path(rel):
-                        flags += ['--volume', f'{entry.path}:{target}:ro']
-        return flags
+    # ---- protected paths inside the workspace (D-029, D-134) ----
+    def _view(self, workspace_mode: str) -> WorkspaceView:
+        try:
+            return WorkspaceView(self.workspace, denied_folders=self._denied_folders, is_denied=self._is_denied,
+                                 writable=workspace_mode == 'rw', scan_limit=MASK_SCAN_LIMIT)
+        except ViewError as exc:
+            raise SandboxError(str(exc)) from None
 
     # ---- docker command ----
     def build_command(self, argv: list[str], name: str, *, workspace_mode: str = 'rw',
-                      empty_file: str | None = None, image: str | None = None,
+                      mounts: list[str] | None = None, image: str | None = None,
                       limits: SandboxLimits | None = None) -> list[str]:
         lim = limits or self.limits
         img = image or self.image
         if workspace_mode not in ('rw', 'ro'):
             raise SandboxError('workspace mode must be rw or ro')
-        masks = self.protected_mounts(empty_file, workspace_mode=workspace_mode)
-        return [
+        if mounts is None:
+            if not self._view(workspace_mode).whole:
+                raise SandboxError('protected paths need their own mounts')
+            mounts = ['--volume', f'{self.workspace}:/work:{workspace_mode}']
+        command = [
             self.docker, 'run', '--rm', '--name', name, '--label', LABEL,
             '--network', 'none',
             '--read-only', '--tmpfs', f'/tmp:rw,noexec,nosuid,size={lim.tmpfs_mb}m',
@@ -229,9 +210,12 @@ class DockerSandbox:
             '--memory', lim.memory, '--memory-swap', lim.memory, '--cpus', lim.cpus,
             '--pids-limit', str(lim.pids),
             '--env', 'PYTHONDONTWRITEBYTECODE=1', '--env', 'HOME=/tmp',
-            '--volume', f'{self.workspace}:/work:{workspace_mode}', *masks, '--workdir', '/work',
+            *mounts, '--workdir', '/work',
             img, *argv,
         ]
+        if len(mounts) > 2 and len(subprocess.list2cmdline(command)) > COMMAND_CHARS:
+            raise SandboxError('too many folders lie beside protected files to show them one by one')
+        return command
 
     def run_python(self, path: str, args=()) -> RunResult:
         target = self._workspace_path(path, kind='file')
@@ -277,19 +261,28 @@ class DockerSandbox:
     def _execute(self, argv: list[str], *, workspace_mode: str = 'rw',
                  image: str | None = None, limits: SandboxLimits | None = None,
                  max_read_bytes: int | None = None) -> RunResult:
-        # The empty file that masks secrets lives outside the workspace and only for this run.
-        with tempfile.TemporaryDirectory(prefix='aletheia-sbx-mask-') as mask_dir:
-            empty = Path(mask_dir, 'empty')
-            empty.write_bytes(b'')
-            return self._execute_with(argv, workspace_mode, str(empty),
-                                      image=image, limits=limits, max_read_bytes=max_read_bytes)
+        view = self._view(workspace_mode)
+        mounts, folder = None, None
+        try:
+            if view.whole:
+                mounts = ['--volume', f'{self.workspace}:/work:{workspace_mode}']
+            else:
+                # The run's own folder, outside the workspace and private to the host user.
+                folder = Path(os.path.realpath(tempfile.mkdtemp(prefix='aletheia-sbx-')))
+                mounts = view.build(folder / 'work')
+            result = self._execute_with(argv, workspace_mode, mounts,
+                                        image=image, limits=limits, max_read_bytes=max_read_bytes)
+            return replace(result, unsaved=view.save(folder / 'work')) if folder is not None else result
+        finally:
+            if folder is not None:
+                discard(folder)
 
-    def _execute_with(self, argv: list[str], workspace_mode: str, empty_file: str, *,
+    def _execute_with(self, argv: list[str], workspace_mode: str, mounts: list[str], *,
                       image: str | None = None, limits: SandboxLimits | None = None,
                       max_read_bytes: int | None = None) -> RunResult:
         lim = limits or self.limits
         name = 'aletheia-sbx-' + uuid.uuid4().hex[:12]
-        cmd = self.build_command(argv, name, workspace_mode=workspace_mode, empty_file=empty_file,
+        cmd = self.build_command(argv, name, workspace_mode=workspace_mode, mounts=mounts,
                                  image=image, limits=lim)
         # The docker CLI itself needs the host env (DOCKER_HOST etc.); the container gets none of it.
         started = time.monotonic()

@@ -67,50 +67,10 @@ def test_ordinary_writes_still_work(workspace):
     assert (workspace / '.env').read_text(encoding='utf-8') == 'API_KEY=secret'
 
 
-def _flags(cmd):
-    return [(cmd[i], cmd[i + 1]) for i, part in enumerate(cmd)
-            if part in ('--volume', '--tmpfs') and not cmd[i + 1].startswith('/tmp:')]
-
-
-def test_sandbox_masks_secrets_and_freezes_existing_auto_run_paths(workspace):
-    root = workspace.resolve()
-    cmd = DockerSandbox(workspace).build_command(['python'], 'n', empty_file='EMPTY')
-    flags = _flags(cmd)
-    assert flags[0] == ('--volume', f'{root}:/work:rw')
-    assert set(flags[1:]) == {
-        ('--tmpfs', '/work/.git:ro,size=4k'),
-        ('--volume', 'EMPTY:/work/.env:ro'), ('--volume', 'EMPTY:/work/.env.local:ro'),
-        ('--volume', 'EMPTY:/work/server.pem:ro'), ('--volume', 'EMPTY:/work/sub/.env:ro'),
-        ('--volume', 'EMPTY:/work/sub/deploy.key:ro'),
-        ('--volume', f'{root / ".github"}:/work/.github:ro'), ('--volume', f'{root / ".vscode"}:/work/.vscode:ro'),
-        ('--volume', f'{root / "sitecustomize.py"}:/work/sitecustomize.py:ro'),
-        ('--volume', f'{root / "lib.pth"}:/work/lib.pth:ro'),
-    }
-    assert cmd.index('--workdir') > cmd.index('--volume')               # masks come after the workspace mount
-
-
-def test_read_only_runs_only_need_the_secret_masks(workspace):
-    cmd = DockerSandbox(workspace).build_command(['python'], 'n', workspace_mode='ro', empty_file='EMPTY')
-    targets = {value.rsplit(':', 2)[-2] if kind == '--volume' else value for kind, value in _flags(cmd)[1:]}
-    assert not any('.github' in t or 'sitecustomize' in t for t in targets)
-    assert ('--volume', 'EMPTY:/work/.env:ro') in _flags(cmd)
-
-
-def test_a_secret_file_without_a_mask_file_is_refused(workspace):
-    with pytest.raises(SandboxError, match='mask'):
+def test_the_sandbox_needs_its_own_mounts_when_something_is_protected(workspace):
+    """What is mounted instead is in tests/test_sandbox_mounts.py (D-134)."""
+    with pytest.raises(SandboxError, match='protected'):
         DockerSandbox(workspace).build_command(['python'], 'n')
-
-
-def test_runs_create_and_remove_their_own_mask_file(workspace):
-    seen = {}
-
-    def popen(cmd, **kw):
-        seen['empty'] = next(v.split(':/work/.env:')[0] for v in cmd if v.endswith(':/work/.env:ro'))
-        raise OSError('stop before docker')
-    with pytest.raises(SandboxError, match='docker'):
-        DockerSandbox(workspace, popen=popen).run_python('main.py')
-    from pathlib import Path
-    assert seen['empty'] and not Path(seen['empty']).exists()
 
 
 def test_sandbox_tools_wait_long_enough_for_the_sandbox_timeout():
