@@ -1,13 +1,36 @@
 """In-memory tool registration, lookup, and validated invocation."""
 
 
+from contextlib import contextmanager
 from contextvars import ContextVar
 
 from app.agent.step_models import ToolDefinition, ToolCall, ToolResult, ToolOutput
+from app.tools.filesystem.read_record import READER_META, SHOWN_META
 from app.tools.tool import Tool
 
 # The call being dispatched, so a wrapped tool object can name it in hook events (D-059).
 _call_id: ContextVar[str | None] = ContextVar('aletheia_tool_call_id', default=None)
+# The loop that calls and how many characters of a result it sees whole (None: any length), sent to
+# the filesystem server beside the arguments (D-138); the model never sees them.
+_reader: ContextVar[tuple[str, int | None] | None] = ContextVar('aletheia_reader', default=None)
+
+
+@contextmanager
+def calling_as(reader: str, shown_chars: int | None):
+    """Name the loop whose tool calls run inside this block."""
+    token = _reader.set((reader, shown_chars))
+    try:
+        yield
+    finally:
+        _reader.reset(token)
+
+
+def reader_meta() -> dict | None:
+    current = _reader.get()
+    if current is None:
+        return None
+    reader, shown = current
+    return {READER_META: reader} if shown is None else {READER_META: reader, SHOWN_META: shown}
 
 
 def current_call_id() -> str | None:

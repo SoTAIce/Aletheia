@@ -8,6 +8,10 @@ from mcp.types import TextContent, Tool
 
 from app.agent.step_models import ToolDefinition, ToolOutput
 from app.tools.mcp_client import MCPClient
+from app.tools.tool_registry import reader_meta
+
+# The filesystem server records which loop read what (D-138); no other server is told.
+_FILE_TOOLS = frozenset({"read_file", "write_file", "edit_file"})
 
 
 def _same_as_text(structured: Any, text: str) -> bool:
@@ -45,7 +49,9 @@ class MCPToolAdapter:
         return deepcopy(self._definition)
 
     async def invoke(self, arguments: dict[str, Any]) -> ToolOutput:
-        result = await self._client.call_tool(self._definition.name, arguments)
+        meta = reader_meta() if self._definition.name in _FILE_TOOLS else None
+        extra = {} if meta is None else {"meta": meta}
+        result = await self._client.call_tool(self._definition.name, arguments, **extra)
         # V1 is text-only: do not silently discard images or resource blocks.
         if any(not isinstance(block, TextContent) for block in result.content):
             raise TypeError("MCPToolAdapter currently supports text/JSON results only")

@@ -76,6 +76,7 @@ class MCPClient:
         arguments: dict[str, Any],
         *,
         timeout_seconds: float | timedelta | None = None,
+        meta: dict[str, Any] | None = None,
     ) -> CallToolResult:
         self._require_open()
         if timeout_seconds is not None:
@@ -83,4 +84,5 @@ class MCPClient:
                        else timedelta(seconds=float(timeout_seconds)))
         else:
             timeout = SANDBOX_READ_TIMEOUT if name in SANDBOX_TOOLS else None   # None: session default
-        return await self._session.call_tool(name, arguments=arguments, read_timeout_seconds=timeout)
+        extra = {} if meta is None else {"meta": meta}
+        return await self._session.call_tool(name, arguments=arguments, read_timeout_seconds=timeout, **extra)

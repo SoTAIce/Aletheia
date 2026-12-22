@@ -49,6 +49,11 @@ class ToolResultProjector:
         preview = min(cls.TOOL_PREVIEW_MAX_CHARS, max(cls.TOOL_PREVIEW_MIN_CHARS, result // 7))
         return result, preview
 
+    @property
+    def shown_chars(self) -> int | None:
+        """The longest result the model sees whole; None when nothing is archived, so all are."""
+        return None if self.archive is None else min(self.tool_result_chars, self.budget.window_tokens)
+
     async def project(self, result):
         raw = json.dumps(asdict(result), ensure_ascii=False)
         key = hashlib.sha256(raw.encode('utf-8')).hexdigest()
@@ -57,8 +62,8 @@ class ToolResultProjector:
         view = {name: getattr(result, name) for name in ('call_id', 'tool_name', 'success', 'content', 'error', 'source_refs')}
         # Measured on the text itself: JSON escaping of code would otherwise halve the budget.
         size = len(result.content or '') + len(result.error or '')
-        if (self.archive is not None and result.tool_name not in self.UNARCHIVED_TOOLS
-                and size > min(self.tool_result_chars, self.budget.window_tokens)):
+        if (self.shown_chars is not None and result.tool_name not in self.UNARCHIVED_TOOLS
+                and size > self.shown_chars):
             # The archive keeps the tool's own text, so read_context_artifact offsets match the
             # file or page that was read; a failure keeps the whole record (D-052).
             text = result.content if result.success and not result.error else raw

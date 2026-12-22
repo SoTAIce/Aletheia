@@ -15,6 +15,7 @@ import json
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from textwrap import dedent
+from uuid import uuid4
 
 from app.agent.run_meter import current_meter
 from app.agent.step_models import (
@@ -31,7 +32,7 @@ from app.agent.step_runner import (StepBudgetError, StepContractError, StepModel
 from app.agent.team.diagnostics import failure_details, failure_types
 from app.agent.tool_calling_model import (ModelOutputLimitError, ModelTimeoutError, ModelToolArgumentsError,
                                           ToolCallingModelError, tool_argument_repair_instruction)
-from app.tools.tool_registry import ToolRegistry
+from app.tools.tool_registry import ToolRegistry, calling_as
 
 RUNNER_ID = 'agent_loop'
 TODO, ASK_USER = 'todo', 'ask_user'
@@ -385,6 +386,7 @@ class AgentLoopRunner:
             system += '\n\n' + self._tool_loading.system_note()
         messages = [SystemMessage(system), UserMessage(_context_message(context))]
         calls, results, refs, seen = [], [], [], set()
+        reader = uuid4().hex
         rounds = arg_repairs = unavailable_replies = prior_calls = tool_raises = 0
         restored = self._store.take(context) if self._store is not None else None
         if restored is not None:
@@ -585,7 +587,9 @@ class AgentLoopRunner:
                         continue
                     call = resolved_call
                 try:
-                    result = await self._registry.invoke(call)
+                    # What this loop has read decides which files it may replace (D-138).
+                    with calling_as(reader, getattr(self._manager, 'shown_chars', None)):
+                        result = await self._registry.invoke(call)
                 except Exception as exc:
                     # Only the type name: exception text may carry host paths (D-033).
                     problem = f'Tool {call.tool_name} raised {type(exc).__name__}'

@@ -79,6 +79,10 @@ class ContextManager:
     def overflow_recovery_interrupted(self, value: bool) -> None:
         self.fitter.overflow_recovery_interrupted = value
 
+    @property
+    def shown_chars(self) -> int | None:
+        return self.tool_results.shown_chars
+
     async def project_tool_result(self, result):
         return await self.tool_results.project(result)
 

@@ -166,13 +166,19 @@ class FileAccess:
         A ranged read ends with a note naming the lines shown, the total, and where to
         continue, so a long source file can be read piece by piece.
         """
+        return self.read_lines(path, start_line, max_lines)[0]
+
+    def read_lines(self, path: str, start_line: int | None = None, max_lines: int | None = None):
+        """read_file's text, and what it came from: (real path, the file's bytes, first line,
+        last line, total lines), so the caller can record what was read (D-138)."""
         for name, value in (("start_line", start_line), ("max_lines", max_lines)):
             if value is not None and (type(value) is not int or value < 1):
                 raise ValueError(f"{name} must be a positive integer")
-        text = self._read_whole(path)
-        if start_line is None and max_lines is None:
-            return text
+        resolved_path, data = self._read_bytes(path)
+        text = self._decode(data)
         lines = text.splitlines(keepends=True)
+        if start_line is None and max_lines is None:
+            return text, (resolved_path, data, 1, len(lines), len(lines))
         first = start_line or 1
         if first > max(len(lines), 1):
             raise ValueError(f"start_line {first} is past the end of the file ({len(lines)} lines)")
@@ -183,9 +189,9 @@ class FileAccess:
             body += "\n"
         note = f"[lines {first}-{last} of {len(lines)}"
         note += f"; continue with start_line={last + 1}]" if last < len(lines) else "; end of file]"
-        return body + note
+        return body + note, (resolved_path, data, first, last, len(lines))
 
-    def _read_whole(self, path: str) -> str:
+    def _read_bytes(self, path: str) -> tuple[Path, bytes]:
         resolved_path = self.resolve_read_path(path)
 
         with resolved_path.open("rb") as file:
@@ -195,7 +201,7 @@ class FileAccess:
             raise ValueError(
                 f"file exceeds the read limit of {self._max_read_bytes} bytes"
             )
-        return self._decode(data)
+        return resolved_path, data
 
     # ---- search (D-055) ---------------------------------------------------------------
     # Directories never worth searching: caches, installed packages, virtual environments.
@@ -373,6 +379,10 @@ class FileAccess:
         and the result stay within the write limit, and the result is written atomically.
         Returns the number of replacements and the line where the first one starts.
         """
+        return self.change_file(path, old, new, replace_all)[0]
+
+    def change_file(self, path: str, old: str, new: str, replace_all: bool = False):
+        """edit_file's result, and (real path, bytes before, bytes after) for the caller's record (D-138)."""
         for name, value in (("old", old), ("new", new)):
             if not isinstance(value, str):
                 raise TypeError(f"{name} must be a string")
@@ -404,8 +414,7 @@ class FileAccess:
             relaxed = _relaxed_edit(text, old, new)
             if relaxed is not None:
                 updated, done = relaxed
-                self._write_edited(resolved_path, bom, updated)
-                return done
+                return done, (resolved_path, data, self._write_edited(resolved_path, bom, updated))
         if count == 0:
             raise ValueError(_not_found_message(text, old, new))
         if count > 1 and not replace_all:
@@ -413,14 +422,15 @@ class FileAccess:
                              "or set replace_all=true")
         line = text.count("\n", 0, text.index(old)) + 1
         updated = text.replace(old, new) if replace_all else text.replace(old, new, 1)
-        self._write_edited(resolved_path, bom, updated)
-        return {"replacements": count if replace_all else 1, "line": line}
+        after = self._write_edited(resolved_path, bom, updated)
+        return {"replacements": count if replace_all else 1, "line": line}, (resolved_path, data, after)
 
-    def _write_edited(self, resolved_path: Path, bom: bool, updated: str) -> None:
+    def _write_edited(self, resolved_path: Path, bom: bool, updated: str) -> bytes:
         result = (codecs.BOM_UTF8 if bom else b"") + updated.encode("utf-8")
         if len(result) > self._max_write_bytes:
             raise ValueError(f"the edited file would exceed the write limit of {self._max_write_bytes} bytes")
         self._write_atomic(resolved_path, result)
+        return result
 
     def resolve_write_path(self, path: str) -> Path:
         """Validate a destination against the configured write permissions.
@@ -502,7 +512,8 @@ class FileAccess:
         content: str,
         *,
         overwrite: bool = False,
-    ) -> None:
+    ) -> Path:
+        """Write one file and return its real path."""
 
         if not isinstance(content, str):
             raise TypeError("content must be a string")
@@ -522,9 +533,10 @@ class FileAccess:
         if not overwrite:
             with resolved_path.open("xb") as file:
                 file.write(data)
-            return
+            return resolved_path
 
         self._write_atomic(resolved_path, data)
+        return resolved_path
 
     @staticmethod
     def _write_atomic(resolved_path: Path, data: bytes) -> None:

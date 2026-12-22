@@ -36,9 +36,12 @@ def root(tmp_path):
     return folder
 
 
-async def error_of(root, name, **arguments):
+async def error_of(root, name, *, read_first=False, **arguments):
+    server = create_server(root, write_root=root)
+    if read_first:                                         # replacing a file needs it (D-138)
+        await server.call_tool('read_file', {'path': arguments['path']})
     with pytest.raises(ToolError) as caught:
-        await create_server(root, write_root=root).call_tool(name, arguments)
+        await server.call_tool(name, arguments)
     text = str(caught.value)
     prefix = f'Error executing tool {name}: '
     assert text.startswith(prefix)
@@ -73,7 +76,8 @@ async def test_git_tools_name_a_missing_path_the_same_way(root, name):
 
 async def test_an_existing_file_is_not_overwritten(root):
     text = await error_of(root, 'write_file', path='a.txt', content='new')
-    assert text == "file already exists (overwrite is false): 'a.txt'"
+    assert text == ("file already exists (overwrite is false): 'a.txt'; to replace it, read all of it first and "
+                    "set overwrite=true; to change part of it, use edit_file")       # the advice: D-138
     assert (root / 'a.txt').read_text(encoding='utf-8') == 'one\n'
 
 
@@ -122,7 +126,7 @@ async def test_a_directory_that_cannot_be_listed(root, monkeypatch):
 async def test_a_failed_replacement_names_neither_path_and_keeps_the_file(root, monkeypatch, name, arguments):
     monkeypatch.setattr(file_access.Path, 'replace', system_error(
         errno.EACCES, str(root / '.aletheia-abc.tmp'), None, str(root / 'a.txt')))
-    assert await error_of(root, name, path='a.txt', **arguments) == DENIED
+    assert await error_of(root, name, read_first=True, path='a.txt', **arguments) == DENIED
     assert (root / 'a.txt').read_text(encoding='utf-8') == 'one\n'
     assert sorted(p.name for p in root.iterdir()) == ['a.txt', 'sub']
 
@@ -132,13 +136,13 @@ async def test_a_failed_replacement_names_neither_path_and_keeps_the_file(root, 
     (errno.EIO, "the file system reported an error: 'a.txt'")])
 async def test_other_system_errors(root, monkeypatch, code, expected):
     monkeypatch.setattr(file_access.os, 'fsync', system_error(code))
-    assert await error_of(root, 'write_file', path='a.txt', content='x', overwrite=True) == expected
+    assert await error_of(root, 'write_file', read_first=True, path='a.txt', content='x', overwrite=True) == expected
 
 
 async def test_an_unexpected_exception_is_reduced_to_its_type(root, monkeypatch):
     def loop(*args, **kwargs):                             # pathlib before Python 3.13
         raise RuntimeError(f'Symlink loop from {str(root)!r}')
-    monkeypatch.setattr(file_access.FileAccess, 'read_file', loop)
+    monkeypatch.setattr(file_access.FileAccess, 'read_lines', loop)
     assert await error_of(root, 'read_file', path='a.txt') == 'the tool failed: RuntimeError'
 
 
