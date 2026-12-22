@@ -1,5 +1,7 @@
 # Aletheia
 
+[![ci](https://github.com/SoTAIce/Aletheia/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SoTAIce/Aletheia/actions/workflows/ci.yml)
+
 > 一个面向知识检索、工具编排和智能工作流的智能体 RAG 系统。
 
 Aletheia 是用 Python 写的智能体项目，包括：
@@ -166,6 +168,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./init.ps1
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp $env:TEMP/aletheia-pytest
 ```
+
+推送 `main` 或提合并请求时，GitHub Actions 会在干净的 Windows 机器上跑同样的 `init.ps1`，以及客户端的 `client/build.ps1` 和 `client/check.ps1`（`.github/workflows/ci.yml`，D-129）。那里没有密钥，不调用真实模型。改依赖时同时更新 `.github/constraints.txt`。
 
 ## 维护与交接
 

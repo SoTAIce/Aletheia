@@ -134,6 +134,29 @@ $env:AGENT_MODEL_BASE_URL=''; $env:AGENT_MODEL_API_KEY=''; $env:AGENT_MODEL='qwe
 
 跑完关掉这个 PowerShell 窗口，或者用 `Remove-Item Env:AGENT_MODEL_BASE_URL, Env:AGENT_MODEL_API_KEY, Env:AGENT_MODEL` 恢复。直连和中转的报告用 `bench.compare` 比较时会出现“服务商不同”的警告，这时比较的是服务商而不是改动。
 
+## 录制回放（D-129）
+
+`tests/fixtures/replay/` 里是真实任务的模型响应录制。`tests/test_replay.py` 离线重放整个任务：服务、循环、请求组装和文件工具进程都是真的，只有服务商换成录制。它检查宿主的行为有没有变，不评价模型（[方案](../docs/ci_replay_plan.md)）。
+
+测试失败时先看差异是不是有意的改动：
+
+- 不是：代码有回退，修代码。
+- 是，而且录下的回答仍然合理：重写对照，不调模型，然后看一遍差异，并在决策里写明。
+
+```powershell
+$env:REPLAY_UPDATE='1'; .venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_replay.py; Remove-Item Env:REPLAY_UPDATE
+```
+
+- 是，但录下的回答已经对不上新的流程：重新录，会调用真实模型，须经用户本轮授权。
+
+```powershell
+# 只打印计划
+.venv/Scripts/python.exe -m bench.record_replay
+.venv/Scripts/python.exe -m bench.record_replay --confirm-live write_file
+```
+
+仓库是公开的：录制只用调参集的题和假数据；保存前会查密钥、网址、用户目录、用户名和邮箱，查到就不保存。提交前仍要人看一遍。
+
 ## 判定口径
 
 - `passed` = 运行状态为 completed，且该任务的全部检查都通过。部分得分只作诊断，不能代替严格交付。
