@@ -2084,6 +2084,46 @@
         "provider-adapter-001"
       ],
       "evidence": "Implemented by Claude 2026-12-22 (plan section 9 approved as recommended). Branch ci-setup ab2e89a, 02069ee, b358a27, a448b81, merged into main (163b202) and pushed. CI green with the recordings (后端 3 分 23 秒，客户端 1 分 48 秒); a deliberately failing test turned it red. Six live runs on direct qwen3.8-flash, five recordings reviewed by the user. Putting the D-128 bug back fails all five. Local: 2945 passed 31 skipped. Whether the 7 symlink tests run on the CI machine is not known (logs need a login)."
+    },
+    {
+      "id": "tool-error-paths-001",
+      "name": "Tool errors carry no host paths",
+      "description": "D-130, docs/tool_error_paths_plan.md: every file tool passes through _host_free in app/tools/filesystem/server.py; git error lines and sandbox output lose the host paths too.",
+      "status": "done",
+      "dependencies": [
+        "ci-replay-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-21 in a separate session (plan section 8 approved as recommended). main efd346a, pushed. Merged with D-133: 3043 passed 32 skipped; GitHub run 50958426577 green. team_delivery.json recording updated offline, intended."
+    },
+    {
+      "id": "kb-secret-and-blocking-001",
+      "name": "Knowledge base skips secrets and closed folders; retrieval off the event loop",
+      "description": "D-133, docs/kb_secret_and_blocking_plan.md: VectorIndexService.scan_files is the only filter for the command line, the web page and index_directory; retrieval, keyword index building, reranker loading and client creation run in threads.",
+      "status": "done",
+      "dependencies": [
+        "ci-replay-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-21 in a separate session (plan section 9 approved as recommended). main a48867f, 30b6b00, pushed. Merged with D-130: 3043 passed 32 skipped; GitHub run 50958426577 green. Not verified with real Milvus, embeddings or reranker."
+    },
+    {
+      "id": "protected-alias-001",
+      "name": "Protected paths hold under every Windows spelling, in the file tools and the sandbox",
+      "description": "D-132 and D-134, docs/protected_alias_plan.md: resolve_write_path checks and returns the real path; permission rules treat possible aliases as unknown paths; the sandbox leaves protected content out of its mounts (app/tools/sandbox/workspace_view.py) and the host copies changes back.",
+      "status": "done",
+      "dependencies": [
+        "tool-error-paths-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-21 (plan section 9 approved as recommended). main b92306f (D-132), 122c564 (D-134), pushed. With D-131: 3089 passed 32 skipped; real-container tests 36 passed 1 skipped on drives C and D; the new tests fail on the old code; GitHub run 50990265252 green. Sandbox on a Linux host not verified."
+    },
+    {
+      "id": "outside-path-probe-001",
+      "name": "File tools do not tell whether hidden or outside paths exist",
+      "description": "D-131, docs/outside_path_probe_plan.md: FileAccess._resolve_inside is the one resolver for reading, listing and searching: text first, then links, then protected and closed places, existence last.",
+      "status": "done",
+      "dependencies": [
+        "protected-alias-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-21 (plan section 7 approved as recommended). main fd768cf, pushed. Verified together with D-132 and D-134: 3089 passed 32 skipped; GitHub run 50990265252 green. Symbolic links and subst drives not tested on this machine (junctions were)."
     }
   ],
   "cleanup_2026_11_04": {
@@ -2094,7 +2134,7 @@
     "baseline": "1093 passed, 2 skipped before test removal"
   },
   "schema_version": 2,
-  "updated_at": "2026-12-22",
+  "updated_at": "2026-12-21",
   "active_feature": null,
   "verification_context": {
     "tests_present": true,
