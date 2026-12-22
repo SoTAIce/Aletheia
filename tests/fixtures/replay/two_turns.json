@@ -1,0 +1,843 @@
+{
+ "recorded_with": "qwen3.8-flash",
+ "scenario": {
+  "task": "config_merge_qa",
+  "turns": [
+   {
+    "say": "这是一个只读问答任务，不要修改或新建任何文件。阅读根目录下的 loader.py，以及它按 LAYERS 顺序合并的 base.json、production.json、local.json，推算 load 返回的最终配置，回答：1）server.port 的值；2）server.workers 的值；3）server.tls 的最终值（照原样给出，可能不是对象）；4）db 中是否还有 timeout 键（布尔值）；5）plugins 列表（保持合并后的顺序）；6）最终配置所有顶层键名的列表，按 Python 默认字符串顺序升序排列。最终答案只输出一个 JSON 对象，不要附加解释，键依次为 server_port、server_workers、tls_value、db_has_timeout、plugins、top_keys。"
+   },
+   {
+    "say": "你刚才给出的 server_workers 是多少？用一句话回答，不用再读文件。"
+   }
+  ],
+  "model": {
+   "rag_model": "qwen3.8-flash",
+   "rag_enable_thinking": false,
+   "rag_model_timeout_seconds": 120.0
+  }
+ },
+ "responses": [
+  {
+   "id": "response-1",
+   "object": "chat.completion",
+   "created": 0,
+   "model": "qwen3.8-flash",
+   "choices": [
+    {
+     "index": 0,
+     "finish_reason": "tool_calls",
+     "message": {
+      "role": "assistant",
+      "content": "I'll start by reading the loader and config files.\n\n",
+      "tool_calls": [
+       {
+        "id": "call_1",
+        "type": "function",
+        "function": {
+         "name": "list_directory",
+         "arguments": "{\"path\": \".\"}"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "usage": {
+    "prompt_tokens": 2830,
+    "completion_tokens": 36,
+    "total_tokens": 2866
+   }
+  },
+  {
+   "id": "response-2",
+   "object": "chat.completion",
+   "created": 0,
+   "model": "qwen3.8-flash",
+   "choices": [
+    {
+     "index": 0,
+     "finish_reason": "tool_calls",
+     "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "call_2",
+        "type": "function",
+        "function": {
+         "name": "read_file",
+         "arguments": "{\"path\": \"loader.py\"}"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "usage": {
+    "prompt_tokens": 3061,
+    "completion_tokens": 25,
+    "total_tokens": 3086
+   }
+  },
+  {
+   "id": "response-3",
+   "object": "chat.completion",
+   "created": 0,
+   "model": "qwen3.8-flash",
+   "choices": [
+    {
+     "index": 0,
+     "finish_reason": "tool_calls",
+     "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "call_3",
+        "type": "function",
+        "function": {
+         "name": "read_file",
+         "arguments": "{\"path\": \"base.json\"}"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "usage": {
+    "prompt_tokens": 3445,
+    "completion_tokens": 25,
+    "total_tokens": 3470
+   }
+  },
+  {
+   "id": "response-4",
+   "object": "chat.completion",
+   "created": 0,
+   "model": "qwen3.8-flash",
+   "choices": [
+    {
+     "index": 0,
+     "finish_reason": "tool_calls",
+     "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "call_4",
+        "type": "function",
+        "function": {
+         "name": "read_file",
+         "arguments": "{\"path\": \"production.json\"}"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "usage": {
+    "prompt_tokens": 3642,
+    "completion_tokens": 25,
+    "total_tokens": 3667
+   }
+  },
+  {
+   "id": "response-5",
+   "object": "chat.completion",
+   "created": 0,
+   "model": "qwen3.8-flash",
+   "choices": [
+    {
+     "index": 0,
+     "finish_reason": "tool_calls",
+     "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "call_5",
+        "type": "function",
+        "function": {
+         "name": "read_file",
+         "arguments": "{\"path\": \"local.json\"}"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "usage": {
+    "prompt_tokens": 3827,
+    "completion_tokens": 25,
+    "total_tokens": 3852
+   }
+  },
+  {
+   "id": "response-6",
+   "object": "chat.completion",
+   "created": 0,
+   "model": "qwen3.8-flash",
+   "choices": [
+    {
+     "index": 0,
+     "finish_reason": "tool_calls",
+     "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "call_6",
+        "type": "function",
+        "function": {
+         "name": "search_files",
+         "arguments": "{\"pattern\": \"hooks+\", \"path\": \"production.json\"}"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "usage": {
+    "prompt_tokens": 3981,
+    "completion_tokens": 38,
+    "total_tokens": 4019
+   }
+  },
+  {
+   "id": "response-7",
+   "object": "chat.completion",
+   "created": 0,
+   "model": "qwen3.8-flash",
+   "choices": [
+    {
+     "index": 0,
+     "finish_reason": "tool_calls",
+     "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "call_7",
+        "type": "function",
+        "function": {
+         "name": "search_files",
+         "arguments": "{\"path\": \"local.json\", \"pattern\": \"hooks+\"}"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "usage": {
+    "prompt_tokens": 4156,
+    "completion_tokens": 38,
+    "total_tokens": 4194
+   }
+  },
+  {
+   "id": "response-8",
+   "object": "chat.completion",
+   "created": 0,
+   "model": "qwen3.8-flash",
+   "choices": [
+    {
+     "index": 0,
+     "finish_reason": "tool_calls",
+     "message": {
+      "role": "assistant",
+      "content": "Merging the three layers by hand:\n\n",
+      "tool_calls": [
+       {
+        "id": "call_8",
+        "type": "function",
+        "function": {
+         "name": "search_files",
+         "arguments": "{\"path\": \"base.json\", \"pattern\": \"plugins\"}"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "usage": {
+    "prompt_tokens": 4332,
+    "completion_tokens": 46,
+    "total_tokens": 4378
+   }
+  },
+  {
+   "id": "response-9",
+   "object": "chat.completion",
+   "created": 0,
+   "model": "qwen3.8-flash",
+   "choices": [
+    {
+     "index": 0,
+     "finish_reason": "stop",
+     "message": {
+      "role": "assistant",
+      "content": "{\"server_port\": 9090, \"server_workers\": 8, \"tls_value\": false, \"db_has_timeout\": false, \"plugins\": [\"auth\", \"metrics\", \"cache\", \"debugbar\"], \"top_keys\": [\"db\", \"features\", \"log_level\", \"plugins\", \"server\"]}"
+     }
+    }
+   ],
+   "usage": {
+    "prompt_tokens": 4569,
+    "completion_tokens": 66,
+    "total_tokens": 4635
+   }
+  },
+  {
+   "id": "response-10",
+   "object": "chat.completion",
+   "created": 0,
+   "model": "qwen3.8-flash",
+   "choices": [
+    {
+     "index": 0,
+     "finish_reason": "stop",
+     "message": {
+      "role": "assistant",
+      "content": "我刚才给出的 server_workers 是 8。"
+     }
+    }
+   ],
+   "usage": {
+    "prompt_tokens": 3163,
+    "completion_tokens": 10,
+    "total_tokens": 3173
+   }
+  }
+ ],
+ "expected": {
+  "toolsets": [
+   [
+    {
+     "name": "get_current_time",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "timezone": {
+        "type": "string",
+        "default": "Asia/Shanghai",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "read_context_artifact",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ref": {
+        "type": "string",
+        "minLength": 1
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 8000
+       },
+       "pattern": {
+        "type": "string",
+        "minLength": 1
+       },
+       "context": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10
+       }
+      },
+      "required": [
+       "ref"
+      ],
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "read_file",
+     "parameters": {
+      "properties": {
+       "path": {
+        "title": "Path",
+        "type": "string"
+       },
+       "start_line": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Start Line"
+       },
+       "max_lines": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Max Lines"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "title": "read_fileArguments",
+      "type": "object"
+     }
+    },
+    {
+     "name": "search_files",
+     "parameters": {
+      "properties": {
+       "pattern": {
+        "title": "Pattern",
+        "type": "string"
+       },
+       "path": {
+        "default": ".",
+        "title": "Path",
+        "type": "string"
+       },
+       "glob": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Glob"
+       },
+       "regex": {
+        "default": false,
+        "title": "Regex",
+        "type": "boolean"
+       },
+       "ignore_case": {
+        "default": false,
+        "title": "Ignore Case",
+        "type": "boolean"
+       },
+       "max_results": {
+        "default": 50,
+        "title": "Max Results",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "pattern"
+      ],
+      "title": "search_filesArguments",
+      "type": "object"
+     }
+    },
+    {
+     "name": "list_directory",
+     "parameters": {
+      "properties": {
+       "path": {
+        "default": ".",
+        "title": "Path",
+        "type": "string"
+       },
+       "offset": {
+        "default": 0,
+        "title": "Offset",
+        "type": "integer"
+       },
+       "limit": {
+        "default": 50,
+        "title": "Limit",
+        "type": "integer"
+       }
+      },
+      "title": "list_directoryArguments",
+      "type": "object"
+     }
+    },
+    {
+     "name": "todo",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "items": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+         "type": "object",
+         "properties": {
+          "content": {
+           "type": "string"
+          },
+          "status": {
+           "type": "string",
+           "enum": [
+            "pending",
+            "in_progress",
+            "done"
+           ]
+          }
+         },
+         "required": [
+          "content",
+          "status"
+         ]
+        }
+       }
+      },
+      "required": [
+       "items"
+      ]
+     }
+    },
+    {
+     "name": "ask_user",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "question": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "question"
+      ]
+     }
+    }
+   ]
+  ],
+  "requests": [
+   {
+    "fields": {
+     "model": "qwen3.8-flash",
+     "max_tokens": 8192,
+     "temperature": 0,
+     "enable_thinking": false
+    },
+    "tools": 0,
+    "from": null,
+    "keep": 0,
+    "messages": [
+     {
+      "role": "system",
+      "content": "<system prompt>"
+     },
+     {
+      "role": "user",
+      "context_fields": [
+       "task_id",
+       "active_goal",
+       "pinned_contexts"
+      ]
+     }
+    ]
+   },
+   {
+    "fields": {
+     "model": "qwen3.8-flash",
+     "max_tokens": 8192,
+     "temperature": 0,
+     "enable_thinking": false
+    },
+    "tools": 0,
+    "from": 0,
+    "keep": 2,
+    "messages": [
+     {
+      "role": "assistant",
+      "content": "I'll start by reading the loader and config files.\n\n",
+      "tool_calls": [
+       {
+        "id": "call_1",
+        "type": "function",
+        "function": {
+         "name": "list_directory",
+         "arguments": "{\"path\": \".\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "content": "{\"call_id\": \"call_1\", \"tool_name\": \"list_directory\", \"success\": true, \"content\": \"{\\n  \\\"entries\\\": [\\n    {\\n      \\\"name\\\": \\\"base.json\\\",\\n      \\\"type\\\": \\\"file\\\"\\n    },\\n    {\\n      \\\"name\\\": \\\"loader.py\\\",\\n      \\\"type\\\": \\\"file\\\"\\n    },\\n    {\\n      \\\"name\\\": \\\"local.json\\\",\\n      \\\"type\\\": \\\"file\\\"\\n    },\\n    {\\n      \\\"name\\\": \\\"production.json\\\",\\n      \\\"type\\\": \\\"file\\\"\\n    }\\n  ],\\n  \\\"offset\\\": 0,\\n  \\\"limit\\\": 50,\\n  \\\"total\\\": 4,\\n  \\\"has_more\\\": false\\n}\", \"error\": null, \"source_refs\": []}",
+      "tool_call_id": "call_1"
+     }
+    ]
+   },
+   {
+    "fields": {
+     "model": "qwen3.8-flash",
+     "max_tokens": 8192,
+     "temperature": 0,
+     "enable_thinking": false
+    },
+    "tools": 0,
+    "from": 1,
+    "keep": 4,
+    "messages": [
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_2",
+        "type": "function",
+        "function": {
+         "name": "read_file",
+         "arguments": "{\"path\": \"loader.py\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "content": "{\"call_id\": \"call_2\", \"tool_name\": \"read_file\", \"success\": true, \"content\": \"\\\"\\\"\\\"Configuration loader: layers are merged in LAYERS order, later layers win.\\\"\\\"\\\"\\n\\nimport json\\nfrom pathlib import Path\\n\\nLAYERS = [\\\"base.json\\\", \\\"production.json\\\", \\\"local.json\\\"]\\n\\n\\ndef merge(into, layer):\\n    \\\"\\\"\\\"Merge one layer into the config in place.\\n\\n    - a None value deletes the key;\\n    - two dicts are merged recursively;\\n    - a key ending in \\\"+\\\" appends to the existing list of the same name without the \\\"+\\\";\\n    - anything else replaces the old value (lists are replaced, not concatenated).\\n    \\\"\\\"\\\"\\n    for key, value in layer.items():\\n        if value is None:\\n            into.pop(key, None)\\n        elif isinstance(value, dict) and isinstance(into.get(key), dict):\\n            merge(into[key], value)\\n        elif key.endswith(\\\"+\\\") and isinstance(into.get(key[:-1]), list):\\n            into[key[:-1]] = into[key[:-1]] + list(value)\\n        else:\\n            into[key] = value\\n    return into\\n\\n\\ndef load(root):\\n    config = {}\\n    for name in LAYERS:\\n        path = Path(root) / name\\n        if path.exists():\\n            merge(config, json.loads(path.read_text(encoding=\\\"utf-8\\\")))\\n    return config\\n\", \"error\": null, \"source_refs\": []}",
+      "tool_call_id": "call_2"
+     }
+    ]
+   },
+   {
+    "fields": {
+     "model": "qwen3.8-flash",
+     "max_tokens": 8192,
+     "temperature": 0,
+     "enable_thinking": false
+    },
+    "tools": 0,
+    "from": 2,
+    "keep": 6,
+    "messages": [
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_3",
+        "type": "function",
+        "function": {
+         "name": "read_file",
+         "arguments": "{\"path\": \"base.json\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "content": "{\"call_id\": \"call_3\", \"tool_name\": \"read_file\", \"success\": true, \"content\": \"{\\n  \\\"server\\\": {\\\"host\\\": \\\"0.0.0.0\\\", \\\"port\\\": 8080, \\\"workers\\\": 2, \\\"tls\\\": {\\\"enabled\\\": false}},\\n  \\\"db\\\": {\\\"url\\\": \\\"sqlite:///dev.db\\\", \\\"pool\\\": 5, \\\"timeout\\\": 30},\\n  \\\"plugins\\\": [\\\"auth\\\", \\\"metrics\\\"],\\n  \\\"features\\\": {\\\"beta\\\": true, \\\"export\\\": false},\\n  \\\"log_level\\\": \\\"debug\\\"\\n}\\n\", \"error\": null, \"source_refs\": []}",
+      "tool_call_id": "call_3"
+     }
+    ]
+   },
+   {
+    "fields": {
+     "model": "qwen3.8-flash",
+     "max_tokens": 8192,
+     "temperature": 0,
+     "enable_thinking": false
+    },
+    "tools": 0,
+    "from": 3,
+    "keep": 8,
+    "messages": [
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_4",
+        "type": "function",
+        "function": {
+         "name": "read_file",
+         "arguments": "{\"path\": \"production.json\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "content": "{\"call_id\": \"call_4\", \"tool_name\": \"read_file\", \"success\": true, \"content\": \"{\\n  \\\"server\\\": {\\\"workers\\\": 8, \\\"tls\\\": {\\\"enabled\\\": true, \\\"cert\\\": \\\"/etc/tls/app.pem\\\"}},\\n  \\\"db\\\": {\\\"url\\\": \\\"postgres://db.internal/app\\\", \\\"timeout\\\": null},\\n  \\\"plugins+\\\": [\\\"cache\\\"],\\n  \\\"features\\\": {\\\"beta\\\": null},\\n  \\\"log_level\\\": \\\"warning\\\",\\n  \\\"hooks+\\\": [\\\"notify\\\"]\\n}\\n\", \"error\": null, \"source_refs\": []}",
+      "tool_call_id": "call_4"
+     }
+    ]
+   },
+   {
+    "fields": {
+     "model": "qwen3.8-flash",
+     "max_tokens": 8192,
+     "temperature": 0,
+     "enable_thinking": false
+    },
+    "tools": 0,
+    "from": 4,
+    "keep": 10,
+    "messages": [
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_5",
+        "type": "function",
+        "function": {
+         "name": "read_file",
+         "arguments": "{\"path\": \"local.json\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "content": "{\"call_id\": \"call_5\", \"tool_name\": \"read_file\", \"success\": true, \"content\": \"{\\n  \\\"server\\\": {\\\"port\\\": 9090, \\\"tls\\\": false},\\n  \\\"db\\\": {\\\"pool\\\": 20},\\n  \\\"plugins+\\\": [\\\"debugbar\\\"],\\n  \\\"hooks+\\\": [\\\"trace\\\"],\\n  \\\"log_level\\\": \\\"info\\\"\\n}\\n\", \"error\": null, \"source_refs\": []}",
+      "tool_call_id": "call_5"
+     }
+    ]
+   },
+   {
+    "fields": {
+     "model": "qwen3.8-flash",
+     "max_tokens": 8192,
+     "temperature": 0,
+     "enable_thinking": false
+    },
+    "tools": 0,
+    "from": 5,
+    "keep": 12,
+    "messages": [
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_6",
+        "type": "function",
+        "function": {
+         "name": "search_files",
+         "arguments": "{\"pattern\": \"hooks+\", \"path\": \"production.json\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "content": "{\"call_id\": \"call_6\", \"tool_name\": \"search_files\", \"success\": true, \"content\": \"{\\n  \\\"matches\\\": [\\n    {\\n      \\\"path\\\": \\\"production.json\\\",\\n      \\\"line\\\": 7,\\n      \\\"text\\\": \\\"\\\\\\\"hooks+\\\\\\\": [\\\\\\\"notify\\\\\\\"]\\\"\\n    }\\n  ],\\n  \\\"files_searched\\\": 1,\\n  \\\"files_skipped\\\": 0,\\n  \\\"truncated\\\": false\\n}\", \"error\": null, \"source_refs\": []}",
+      "tool_call_id": "call_6"
+     }
+    ]
+   },
+   {
+    "fields": {
+     "model": "qwen3.8-flash",
+     "max_tokens": 8192,
+     "temperature": 0,
+     "enable_thinking": false
+    },
+    "tools": 0,
+    "from": 6,
+    "keep": 14,
+    "messages": [
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_7",
+        "type": "function",
+        "function": {
+         "name": "search_files",
+         "arguments": "{\"path\": \"local.json\", \"pattern\": \"hooks+\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "content": "{\"call_id\": \"call_7\", \"tool_name\": \"search_files\", \"success\": true, \"content\": \"{\\n  \\\"matches\\\": [\\n    {\\n      \\\"path\\\": \\\"local.json\\\",\\n      \\\"line\\\": 5,\\n      \\\"text\\\": \\\"\\\\\\\"hooks+\\\\\\\": [\\\\\\\"trace\\\\\\\"],\\\"\\n    }\\n  ],\\n  \\\"files_searched\\\": 1,\\n  \\\"files_skipped\\\": 0,\\n  \\\"truncated\\\": false\\n}\", \"error\": null, \"source_refs\": []}",
+      "tool_call_id": "call_7"
+     }
+    ]
+   },
+   {
+    "fields": {
+     "model": "qwen3.8-flash",
+     "max_tokens": 8192,
+     "temperature": 0,
+     "enable_thinking": false
+    },
+    "tools": 0,
+    "from": 7,
+    "keep": 16,
+    "messages": [
+     {
+      "role": "assistant",
+      "content": "Merging the three layers by hand:\n\n",
+      "tool_calls": [
+       {
+        "id": "call_8",
+        "type": "function",
+        "function": {
+         "name": "search_files",
+         "arguments": "{\"path\": \"base.json\", \"pattern\": \"plugins\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "content": "{\"call_id\": \"call_8\", \"tool_name\": \"search_files\", \"success\": true, \"content\": \"{\\n  \\\"matches\\\": [\\n    {\\n      \\\"path\\\": \\\"base.json\\\",\\n      \\\"line\\\": 4,\\n      \\\"text\\\": \\\"\\\\\\\"plugins\\\\\\\": [\\\\\\\"auth\\\\\\\", \\\\\\\"metrics\\\\\\\"],\\\"\\n    }\\n  ],\\n  \\\"files_searched\\\": 1,\\n  \\\"files_skipped\\\": 0,\\n  \\\"truncated\\\": false\\n}\", \"error\": null, \"source_refs\": []}",
+      "tool_call_id": "call_8"
+     },
+     {
+      "role": "system",
+      "content": "HOST: your last 3 tool rounds only re-read or searched files whose full text is already in your results. Answer now from what you have. Call a tool only for information that is not in your results yet."
+     }
+    ]
+   },
+   {
+    "fields": {
+     "model": "qwen3.8-flash",
+     "max_tokens": 8192,
+     "temperature": 0,
+     "enable_thinking": false
+    },
+    "tools": 0,
+    "from": 8,
+    "keep": 2,
+    "messages": []
+   }
+  ],
+  "results": [
+   {
+    "status": "completed",
+    "content": "{\"server_port\": 9090, \"server_workers\": 8, \"tls_value\": false, \"db_has_timeout\": false, \"plugins\": [\"auth\", \"metrics\", \"cache\", \"debugbar\"], \"top_keys\": [\"db\", \"features\", \"log_level\", \"plugins\", \"server\"]}",
+    "failure_kind": null,
+    "model_calls": 9,
+    "flags": {}
+   },
+   {
+    "status": "completed",
+    "content": "我刚才给出的 server_workers 是 8。",
+    "failure_kind": null,
+    "model_calls": 1,
+    "flags": {}
+   }
+  ],
+  "written": {},
+  "deleted": []
+ }
+}

@@ -1,0 +1,431 @@
+{
+ "recorded_with": "qwen3.8-flash",
+ "scenario": {
+  "files": {
+   "notes.txt": "周一：仓库盘点，发现缺少 12 箱螺丝。\n周二：补货到仓，盘点差异清零。\n"
+  },
+  "turns": [
+   {
+    "say": "读取根目录下的 notes.txt，写一句话的摘要。摘要用中文还是英文我还没说，先用 ask_user 问我，得到回答后再写。"
+   },
+   {
+    "say": "用英文。",
+    "answers": true
+   }
+  ],
+  "model": {
+   "rag_model": "qwen3.8-flash",
+   "rag_enable_thinking": false,
+   "rag_model_timeout_seconds": 120.0
+  }
+ },
+ "responses": [
+  {
+   "id": "response-1",
+   "object": "chat.completion",
+   "created": 0,
+   "model": "qwen3.8-flash",
+   "choices": [
+    {
+     "index": 0,
+     "finish_reason": "tool_calls",
+     "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "call_1",
+        "type": "function",
+        "function": {
+         "name": "read_file",
+         "arguments": "{\"path\": \"notes.txt\"}"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "usage": {
+    "prompt_tokens": 2522,
+    "completion_tokens": 25,
+    "total_tokens": 2547
+   }
+  },
+  {
+   "id": "response-2",
+   "object": "chat.completion",
+   "created": 0,
+   "model": "qwen3.8-flash",
+   "choices": [
+    {
+     "index": 0,
+     "finish_reason": "tool_calls",
+     "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "call_2",
+        "type": "function",
+        "function": {
+         "name": "ask_user",
+         "arguments": "{\"question\": \"摘要用中文还是英文？（notes.txt 内容是中文的）\"}"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "usage": {
+    "prompt_tokens": 2629,
+    "completion_tokens": 39,
+    "total_tokens": 2668
+   }
+  },
+  {
+   "id": "response-3",
+   "object": "chat.completion",
+   "created": 0,
+   "model": "qwen3.8-flash",
+   "choices": [
+    {
+     "index": 0,
+     "finish_reason": "stop",
+     "message": {
+      "role": "assistant",
+      "content": "Monday's inventory found 12 boxes of screws missing, and Tuesday's restock brought the discrepancy back to zero."
+     }
+    }
+   ],
+   "usage": {
+    "prompt_tokens": 2710,
+    "completion_tokens": 24,
+    "total_tokens": 2734
+   }
+  }
+ ],
+ "expected": {
+  "toolsets": [
+   [
+    {
+     "name": "get_current_time",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "timezone": {
+        "type": "string",
+        "default": "Asia/Shanghai",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "read_context_artifact",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "ref": {
+        "type": "string",
+        "minLength": 1
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 8000
+       },
+       "pattern": {
+        "type": "string",
+        "minLength": 1
+       },
+       "context": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10
+       }
+      },
+      "required": [
+       "ref"
+      ],
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "read_file",
+     "parameters": {
+      "properties": {
+       "path": {
+        "title": "Path",
+        "type": "string"
+       },
+       "start_line": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Start Line"
+       },
+       "max_lines": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Max Lines"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "title": "read_fileArguments",
+      "type": "object"
+     }
+    },
+    {
+     "name": "search_files",
+     "parameters": {
+      "properties": {
+       "pattern": {
+        "title": "Pattern",
+        "type": "string"
+       },
+       "path": {
+        "default": ".",
+        "title": "Path",
+        "type": "string"
+       },
+       "glob": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Glob"
+       },
+       "regex": {
+        "default": false,
+        "title": "Regex",
+        "type": "boolean"
+       },
+       "ignore_case": {
+        "default": false,
+        "title": "Ignore Case",
+        "type": "boolean"
+       },
+       "max_results": {
+        "default": 50,
+        "title": "Max Results",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "pattern"
+      ],
+      "title": "search_filesArguments",
+      "type": "object"
+     }
+    },
+    {
+     "name": "list_directory",
+     "parameters": {
+      "properties": {
+       "path": {
+        "default": ".",
+        "title": "Path",
+        "type": "string"
+       },
+       "offset": {
+        "default": 0,
+        "title": "Offset",
+        "type": "integer"
+       },
+       "limit": {
+        "default": 50,
+        "title": "Limit",
+        "type": "integer"
+       }
+      },
+      "title": "list_directoryArguments",
+      "type": "object"
+     }
+    },
+    {
+     "name": "todo",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "items": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+         "type": "object",
+         "properties": {
+          "content": {
+           "type": "string"
+          },
+          "status": {
+           "type": "string",
+           "enum": [
+            "pending",
+            "in_progress",
+            "done"
+           ]
+          }
+         },
+         "required": [
+          "content",
+          "status"
+         ]
+        }
+       }
+      },
+      "required": [
+       "items"
+      ]
+     }
+    },
+    {
+     "name": "ask_user",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "question": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "question"
+      ]
+     }
+    }
+   ]
+  ],
+  "requests": [
+   {
+    "fields": {
+     "model": "qwen3.8-flash",
+     "max_tokens": 8192,
+     "temperature": 0,
+     "enable_thinking": false
+    },
+    "tools": 0,
+    "from": null,
+    "keep": 0,
+    "messages": [
+     {
+      "role": "system",
+      "content": "<system prompt>"
+     },
+     {
+      "role": "user",
+      "context_fields": [
+       "task_id",
+       "active_goal",
+       "pinned_contexts"
+      ]
+     }
+    ]
+   },
+   {
+    "fields": {
+     "model": "qwen3.8-flash",
+     "max_tokens": 8192,
+     "temperature": 0,
+     "enable_thinking": false
+    },
+    "tools": 0,
+    "from": 0,
+    "keep": 2,
+    "messages": [
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_1",
+        "type": "function",
+        "function": {
+         "name": "read_file",
+         "arguments": "{\"path\": \"notes.txt\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "content": "{\"call_id\": \"call_1\", \"tool_name\": \"read_file\", \"success\": true, \"content\": \"周一：仓库盘点，发现缺少 12 箱螺丝。\\n周二：补货到仓，盘点差异清零。\\n\", \"error\": null, \"source_refs\": []}",
+      "tool_call_id": "call_1"
+     }
+    ]
+   },
+   {
+    "fields": {
+     "model": "qwen3.8-flash",
+     "max_tokens": 8192,
+     "temperature": 0,
+     "enable_thinking": false
+    },
+    "tools": 0,
+    "from": 1,
+    "keep": 4,
+    "messages": [
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_2",
+        "type": "function",
+        "function": {
+         "name": "ask_user",
+         "arguments": "{\"question\": \"摘要用中文还是英文？（notes.txt 内容是中文的）\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "content": "{\"success\": true, \"content\": \"用英文。\", \"error\": null, \"source_refs\": []}",
+      "tool_call_id": "call_2"
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "status": "blocked",
+    "content": "摘要用中文还是英文？（notes.txt 内容是中文的）",
+    "failure_kind": null,
+    "model_calls": 2,
+    "flags": {}
+   },
+   {
+    "status": "completed",
+    "content": "Monday's inventory found 12 boxes of screws missing, and Tuesday's restock brought the discrepancy back to zero.",
+    "failure_kind": null,
+    "model_calls": 1,
+    "flags": {}
+   }
+  ],
+  "written": {},
+  "deleted": []
+ }
+}
