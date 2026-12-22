@@ -111,6 +111,12 @@ class WorkspacePolicy:
         """Folders the tool servers hide inside any working directory (--deny)."""
         return tuple(dict.fromkeys((*self.deny, *self.protected)))
 
+    def is_closed(self, *paths: Path) -> bool:
+        """Whether any of these absolute paths is a closed folder or lies inside one. Nothing is
+        resolved here: pass the path as given and its resolved form to see through links."""
+        folders = self.closed_folders()
+        return any(_inside(path, folder) for path in paths for folder in folders)
+
     def check(self, raw) -> WorkspaceCheck:
         def refuse(code, message, system=False):
             return WorkspaceCheck(None, system, code, message)
@@ -145,9 +151,8 @@ class WorkspacePolicy:
                 continue
             if any(_inside(candidate, folder) for folder in inside) or any(candidate == e for e in exact):
                 return refuse('system', '这是系统或程序目录，不能作为工作目录。', on_system)
-        for candidate in (given.absolute(), path):
-            if any(_inside(candidate, folder) for folder in self.closed_folders()):
-                return refuse('closed', '这个目录在禁止读写的目录里。', on_system)
+        if self.is_closed(given.absolute(), path):
+            return refuse('closed', '这个目录在禁止读写的目录里。', on_system)
         if self.allowed_roots and not any(_inside(path, root) for root in self.allowed_roots):
             return refuse('not_allowed', '这个目录不在允许的范围内（WORKSPACE_ALLOWED_ROOTS）。', on_system)
         return WorkspaceCheck(str(path), on_system)

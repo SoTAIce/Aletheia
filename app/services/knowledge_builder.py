@@ -11,6 +11,8 @@ from typing import Any, Callable, Iterable
 
 from loguru import logger
 
+from app.services.workspace import WorkspacePolicy
+
 MAX_FAILURES_BEFORE_ANY_SUCCESS = 3
 STAGE_LABELS = {
     'read': '读取或切块失败',
@@ -172,6 +174,11 @@ class KnowledgeBuilder:
             raise KnowledgeError('directory_not_found', '这个目录不存在。')
         return path.resolve()
 
+    def _blocked(self, source: str) -> str | None:
+        """Why a stored source would be left out now. Sources are stored resolved: no disk access."""
+        from app.services.vector_index_service import blocked_reason
+        return blocked_reason(self._policy or WorkspacePolicy.from_config(), Path(source))
+
     def _count_file(self, path: Path) -> tuple[int, int, list[str]]:
         """Return (chunk_count, total_chars, notes) for one file without writing to Milvus."""
         from app.services.document_text import EXTRACTED_SUFFIXES, extract_file
@@ -204,12 +211,10 @@ class KnowledgeBuilder:
         root = self._check_directory(directory)
         exclude_list = [item for item in exclude]
         try:
-            files = (
-                self._index_service.supported_files(root, exclude=exclude_list)
-                if exclude_list else self._index_service.supported_files(root)
-            )
+            scan = self._index_service.scan_files(root, exclude=exclude_list, policy=self._policy)
         except ValueError:
             raise KnowledgeError('invalid_exclude', '排除路径无效：请使用非空且不含 .. 的相对路径。') from None
+        files = scan.files
 
         existing: dict[str, int] | None = None
         sources_known = True
@@ -250,6 +255,7 @@ class KnowledgeBuilder:
             stale = []
             prune_items = []
             prune_count = 0
+        blocked_existing = [src for src in existing or () if src.startswith(prefix) and self._blocked(src)]
 
         now = self._clock()
         preview_id = secrets.token_urlsafe(16)
@@ -280,6 +286,11 @@ class KnowledgeBuilder:
             'prune_count': prune_count,
             'sources_known': sources_known,
             'failed': failed,
+            # Left out by name or folder alone (D-133); names of files in closed folders are not shown.
+            'secret_skipped': [path.relative_to(root).as_posix() for path in scan.secret[:MAX_PREVIEW_ITEMS]],
+            'secret_skipped_count': len(scan.secret),
+            'closed_skipped_count': len(scan.closed),
+            'blocked_existing_count': len(blocked_existing),
         }
         if prune_error is not None:
             result['prune_error'] = prune_error
@@ -473,6 +484,9 @@ class KnowledgeBuilder:
         total = len(ordered)
         truncated = total > MAX_SOURCES
         items = [{'source': src, 'chunks': cnt} for src, cnt in ordered[:MAX_SOURCES]]
+        for item in items:
+            if (reason := self._blocked(item['source'])) is not None:
+                item['blocked'] = reason
         return {'sources': items, 'total': total, 'truncated': truncated}
 
     def health(self, timeout: float = 3.0) -> dict[str, Any]:

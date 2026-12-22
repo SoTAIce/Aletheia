@@ -2680,6 +2680,10 @@ function renderKnowledgeSources() {
     li.append(el('p', 'source-path', item.source));
     const meta = el('div', 'meta');
     meta.append(el('span', '', `${item.chunks} 块`));
+    if (item.blocked) {
+      meta.append(el('span', 'knowledge-blocked', item.blocked === 'secret'
+        ? '密钥文件，建议删除' : '在禁止读写的目录里，建议删除'));
+    }
     if (state.knowledgeWrites) {
       const del = el('button', 'mini-btn', '删除');
       del.type = 'button';
@@ -2717,7 +2721,24 @@ function renderKnowledgePreview(preview) {
     summary += `、新增 ${added} 个、替换 ${replaced} 个、清理 ${preview.prune_count} 个来源`;
   }
   if (preview.failed) summary += `、${preview.failed} 个无法切块`;
+  // Left out by name or folder alone, never read (D-133).
+  const secrets = preview.secret_skipped_count || 0;
+  if (secrets) summary += `；按名单跳过 ${secrets} 个密钥文件`;
+  if (preview.closed_skipped_count) summary += `；跳过 ${preview.closed_skipped_count} 个在禁止读写的目录里的文件`;
   $('knowledge-preview-summary').textContent = summary;
+  const skippedList = $('knowledge-preview-skipped');
+  skippedList.replaceChildren();
+  for (const path of preview.secret_skipped || []) skippedList.append(el('li', '', path));
+  if (secrets > skippedList.childNodes.length) skippedList.append(el('li', '', `……共 ${secrets} 个`));
+  $('knowledge-preview-skipped-details').hidden = !secrets;
+  $('knowledge-preview-skipped-details').open = false;
+  const blocked = $('knowledge-preview-blocked');
+  const stored = preview.blocked_existing_count || 0;
+  blocked.textContent = stored
+    ? `知识库里已有 ${stored} 个来源属于现在会跳过的文件，` + ($('knowledge-prune').checked
+      ? '确认后会清理。' : '勾选“清理过时来源”再预演一次就能清理。')
+      + '清理只删知识库里的块；内容以前已经发给嵌入接口，真的密钥请更换。' : '';
+  blocked.hidden = !stored;
 
   const note = $('knowledge-preview-note');
   if (!preview.sources_known) {

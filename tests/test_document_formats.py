@@ -460,7 +460,7 @@ def test_vector_index_and_knowledge_preview_with_new_formats(tmp_path):
 
     # Fallback _count_file for a fake index service without count_chunks_with_notes.
     fake_svc = SimpleNamespace(
-        supported_files=VectorIndexService.supported_files,
+        scan_files=VectorIndexService.scan_files,
         count_chunks=lambda p: 1,
         _store_manager=store,
     )

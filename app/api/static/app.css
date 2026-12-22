@@ -583,6 +583,7 @@ kbd { font: 11.5px/1 var(--mono); padding: 3px 6px; border: 1px solid var(--rule
 .knowledge-hints { display: grid; gap: 6px; }
 .knowledge-hint { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--warn-wash); color: var(--warn); font-size: 13px; overflow-wrap: anywhere; }
 .knowledge-warn { margin: 0; padding: 6px 10px; border-radius: 8px; background: var(--warn-wash); color: var(--warn); font-size: 13px; }
+.knowledge-blocked { color: var(--warn); }
 .knowledge-list { max-height: 240px; overflow-y: auto; }
 .knowledge-list .source-path { margin: 0 0 4px; font: 12.5px/1.45 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
 .knowledge-preview, .knowledge-progress { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); }

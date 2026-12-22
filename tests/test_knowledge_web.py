@@ -510,6 +510,10 @@ def test_frontend_knowledge_panel_static_safety_and_syntax():
     assert 'window.confirm(' in js
     assert 'docker compose -f deploy/milvus/compose.yaml start' in js
     assert '请在 .env 里配置 DASHSCOPE_API_KEY' in js
+    # Skipped files and blocked sources (D-133)
+    for name in ('knowledge-preview-skipped', 'knowledge-preview-skipped-details', 'knowledge-preview-blocked'):
+        assert f'id="{name}"' in html and f"$('{name}')" in js
+    assert '密钥文件，建议删除' in js and '在禁止读写的目录里，建议删除' in js
 
     node = shutil.which('node')
     if not node:

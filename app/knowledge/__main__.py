@@ -17,6 +17,9 @@ from app.services.knowledge_builder import (
     source_prefix,
     stale_sources,
 )
+from app.services.workspace import WorkspacePolicy
+
+MAX_SKIPPED_NAMES = 20
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -33,6 +36,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument('--exclude', action='append', default=[], metavar='路径',
                         help='按相对路径排除文件或目录，可重复；--prune 会清理排除文件的已有来源')
     return parser
+
+
+def _report_skipped(scan, name, prune: bool, out) -> None:
+    """只报数量和密钥文件的名字；禁止读写的目录只报数量（D-133）。"""
+    if scan.secret:
+        names = '、'.join(name(path) for path in scan.secret[:MAX_SKIPPED_NAMES])
+        more = f' 等 {len(scan.secret)} 个' if len(scan.secret) > MAX_SKIPPED_NAMES else ''
+        out(f'按密钥名单跳过了 {len(scan.secret)} 个文件（只看名字，没有读取内容）：{names}{more}')
+    if scan.closed:
+        out(f'跳过了 {len(scan.closed)} 个在禁止读写的目录里的文件'
+            '（WORKSPACE_DENY_DIRS 和本项目的数据目录）。')
+    if (scan.secret or scan.closed) and not prune:
+        out('以前建过库的话，这些文件的旧块可能还在；加 --prune 预演可以查看，再加 --confirm 清理。')
 
 
 def _prune(service, root: Path, files: list[Path], confirm: bool, out) -> tuple[int, int, int]:
@@ -97,26 +113,32 @@ def run(args, service=None, out=print) -> int:
     if not directory.is_dir():
         out(f'目录不存在：{directory}')
         return 2
+    policy = WorkspacePolicy.from_config()
+    if policy.is_closed(directory.absolute(), directory.resolve()):
+        out(f'这个目录在禁止读写的目录里（WORKSPACE_DENY_DIRS 或本项目的数据目录），不能建库：{directory}')
+        return 2
     exclude = getattr(args, 'exclude', ())
     try:
-        files = (service.supported_files(directory, exclude=exclude) if exclude
-                 else service.supported_files(directory))
+        scan = service.scan_files(directory, exclude=exclude, policy=policy)
     except ValueError:
         out('排除路径无效：请使用非空且不含 .. 的相对路径。')
         return 2
+    files = scan.files
+    root = directory.resolve()
+
+    def name(path):
+        return path.relative_to(root).as_posix()
+
     if exclude:
         excluded_count = len(service.supported_files(directory)) - len(files)
         out(f'按相对路径排除了 {excluded_count} 个文件。')
     kinds = '、'.join(config.rag_supported_extensions)
     prune = getattr(args, 'prune', False)
+    _report_skipped(scan, name, prune, out)
     if not files:
         out(f'没有找到可以建库的文件（支持 {kinds}）。')
         if not prune:
             return 0
-    root = directory.resolve()
-
-    def name(path):
-        return path.relative_to(root).as_posix()
 
     if not args.confirm:
         total = failed = 0

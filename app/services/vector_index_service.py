@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any
+from typing import Any, Literal
 
 from loguru import logger
 
@@ -13,8 +13,10 @@ from app.services.vector_embedding_service import (
     EmbeddingConfigError, EmbeddingRequestError, EmbeddingResponseError,
 )
 from app.services.document_splitter_service import document_splitter_service
-from app.services.document_text import EXTRACTED_SUFFIXES, extract_file
+from app.services.document_text import EXTRACTED_SUFFIXES, DocumentTextError, extract_file
 from app.services.vector_store_manager import vector_store_manager
+from app.services.workspace import WorkspacePolicy
+from app.tools.filesystem.file_access import is_secret_path
 
 
 class IndexStageError(RuntimeError):
@@ -92,6 +94,33 @@ EXCLUDED_DIRS = frozenset({
     ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".idea", ".vscode",
 })
 
+BLOCKED_MESSAGES = {
+    "closed": "这个文件在禁止读写的目录里，不能入库。",
+    "secret": "这个文件在密钥名单里，不能入库。",
+}
+
+
+def blocked_reason(policy: WorkspacePolicy, *paths: Path) -> Literal["closed", "secret"] | None:
+    """Why a file may not enter the knowledge base (D-133), by its absolute paths alone.
+
+    The same folders are closed to the file tools (D-074) and the same names secret (D-029).
+    Pass the path as listed and as resolved, so a link cannot hide where the file really is.
+    """
+    if policy.is_closed(*paths):
+        return "closed"
+    if any(is_secret_path(path.parts) for path in paths):
+        return "secret"
+    return None
+
+
+@dataclass(frozen=True)
+class FileScan:
+    """Files to index, and the supported files left out, by reason."""
+
+    files: list[Path]
+    secret: list[Path]
+    closed: list[Path]
+
 
 class VectorIndexService:
     def __init__(
@@ -137,7 +166,15 @@ class VectorIndexService:
 
     @staticmethod
     def supported_files(directory: str | Path, exclude=()) -> list[Path]:
-        """按路径段前缀排除相对路径；保留既有目录过滤和排序。"""
+        """The files a build would index, see scan_files."""
+        return VectorIndexService.scan_files(directory, exclude).files
+
+    @staticmethod
+    def scan_files(directory: str | Path, exclude=(), policy: WorkspacePolicy | None = None) -> FileScan:
+        """按路径段前缀排除相对路径；保留既有目录过滤和排序。
+
+        剩下的文件再去掉禁止读写的目录和密钥文件（D-133），分开列出，不读内容。
+        """
         prefixes = []
         for value in exclude:
             normalized = value.replace("\\", "/")
@@ -152,7 +189,7 @@ class VectorIndexService:
             prefixes.append(parts)
         root = Path(directory).resolve()
         supported = {suffix.lower() for suffix in config.rag_supported_extensions}
-        return sorted(
+        candidates = sorted(
             path
             for path in root.rglob("*")
             if path.is_file()
@@ -160,9 +197,19 @@ class VectorIndexService:
             and not any(part in EXCLUDED_DIRS for part in path.relative_to(root).parts[:-1])
             and not any(path.relative_to(root).parts[:len(prefix)] == prefix for prefix in prefixes)
         )
+        policy = policy or WorkspacePolicy.from_config()
+        scan = FileScan([], [], [])
+        lists = {None: scan.files, "secret": scan.secret, "closed": scan.closed}
+        for path in candidates:
+            lists[blocked_reason(policy, path, path.resolve())].append(path)
+        return scan
 
     def _split_with_notes(self, file_path: str | Path) -> tuple[str, list, list[str]]:
         path = Path(file_path).resolve()
+        # Checked again here: a caller may pass any path, and a link may have changed since the scan.
+        reason = blocked_reason(WorkspacePolicy.from_config(), Path(file_path).absolute(), path)
+        if reason is not None:
+            raise DocumentTextError(BLOCKED_MESSAGES[reason])
         if not path.is_file():
             raise ValueError(f"file does not exist: {path}")
         suffix = path.suffix.lower()
@@ -193,7 +240,7 @@ class VectorIndexService:
     def index_single_file(self, file_path: str | Path) -> int:
         path = Path(file_path).resolve()
         try:
-            normalized_path, documents = self._split(path)
+            normalized_path, documents = self._split(file_path)
         except Exception as exc:
             raise IndexStageError("read", f"failed to index {path}: {exc}") from exc
         try:
