@@ -2073,7 +2073,17 @@
       "dependencies": [
         "finish-pipeline-001"
       ],
-      "evidence": "Implemented by Claude 2026-12-21 (plan section 9 approved as recommended, including a controlled live run: relay with JSON mode 3/3 answers wrapped in JSON, without it 0/3; direct qwen3.8-flash 0/2). main 0cb9ab6. init.ps1 2910 passed 31 skipped; finish and loop_run fixtures unchanged. A full task with repairs off on the relay and the direct baseline (tune, k=3) not run. Not pushed."
+      "evidence": "Implemented by Claude 2026-12-21 (plan section 9 approved as recommended, including a controlled live run: relay with JSON mode 3/3 answers wrapped in JSON, without it 0/3; direct qwen3.8-flash 0/2). main 0cb9ab6. init.ps1 2910 passed 31 skipped; finish and loop_run fixtures unchanged. A full task with repairs off on the relay and the direct baseline (tune, k=3) not run. Pushed 2026-12-21."
+    },
+    {
+      "id": "ci-replay-001",
+      "name": "CI on GitHub Actions and offline replay of recorded tasks",
+      "description": "D-129, docs/ci_replay_plan.md: run init.ps1 and the client checks on Windows runners, and replay whole tasks from recorded provider responses (bench/replay.py, tests/fixtures/replay), comparing every request, result and written file.",
+      "status": "done",
+      "dependencies": [
+        "provider-adapter-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-22 (plan section 9 approved as recommended). Branch ci-setup ab2e89a, 02069ee, b358a27, a448b81, merged into main (163b202) and pushed. CI green with the recordings (后端 3 分 23 秒，客户端 1 分 48 秒); a deliberately failing test turned it red. Six live runs on direct qwen3.8-flash, five recordings reviewed by the user. Putting the D-128 bug back fails all five. Local: 2945 passed 31 skipped. Whether the 7 symlink tests run on the CI machine is not known (logs need a login)."
     }
   ],
   "cleanup_2026_11_04": {
@@ -2084,7 +2094,7 @@
     "baseline": "1093 passed, 2 skipped before test removal"
   },
   "schema_version": 2,
-  "updated_at": "2026-12-20",
+  "updated_at": "2026-12-22",
   "active_feature": null,
   "verification_context": {
     "tests_present": true,
