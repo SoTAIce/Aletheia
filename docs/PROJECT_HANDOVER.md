@@ -115,6 +115,7 @@ D-088 个性化人设（[方案](persona_plan.md)，第一步，含默认选项�
 - 数据分析出图出表（D-112，[方案](data_analysis_plan.md)）：本地工具 `run_analysis` 在新镜像 `aletheia-sandbox:py313-data` 里跑 pandas 和 matplotlib，`/tmp/out` 里的文件经包装程序带回，存进归档的 `output` 种类，网页显示图片和表格并可下载，命令行用 `--save-outputs` 复制。镜像已在本机构建（2026-12-02），真实容器测试通过；在别的机器上要先按 `deploy/sandbox/Dockerfile.data` 构建，没有镜像时这个工具不出现。
 - 更多文档格式（D-111，[方案](document_formats_plan.md)）：知识库和网页附件支持 PDF（`pypdf==6.18.0`，按页、引用带页码）、Word `.docx` 和本地网页 `.html`（标准库）；扫描件不做文字识别，如实提示；单个文件 20 MB、PDF 1000 页等界限见方案 3.2。
 - 网页端知识库管理（D-110，[方案](knowledge_web_plan.md)）：状态栏“知识库”面板，看状态和来源、删来源、预演后确认建库、进度和取消；建库和删除只在本机地址开放，确认只执行预演单上的内容；写入后置空 BM25 索引。命令行建库照旧，共用 `app/services/knowledge_builder.py`。
+- 建库跳过密钥文件和关闭的目录，检索移进线程（D-133，[方案](kb_secret_and_blocking_plan.md)）：筛选只在 `VectorIndexService.scan_files` 一处，切块前再查一次；旧块不自动删，只提示。检索、建关键词索引、载入精排、建客户端和首次导入都不占事件循环，取消和时限随时生效；Milvus 检索和读全库的时限用 `MILVUS_TIMEOUT`。没有用真实的 Milvus、嵌入接口和精排模型验证。
 - 跨会话搜索历史（D-109，[方案](session_search_plan.md)）：网页侧栏搜索框（`/api/search`）、命令行 `/search`、智能体只读工具 `search_conversations` / `read_conversation_turn`（只搜当前人设、不含当前会话，和长期记忆同一开关）。现场扫归档、不建索引；以后加删除或隐藏会话时必须同时让搜索搜不到。
 - 网页运行通知（D-108，[方案](run_notifications_plan.md)）：状态栏“通知”按钮（默认关，只对这个标签页有效），页面不在前台时，完成、等你回答、失败、等你确认四种事件发浏览器通知并改标题前缀；文字固定，不带模型内容。只覆盖当前会话正在跟踪的运行。
 - 中转服务换模型（D-107，[方案](model_substitution_plan.md)）：模型档案可以列出认可的替换模型（`accepted_models`，默认档案用 `AGENT_ACCEPTED_MODELS`），提示写明请求和回答的模型名，设成 `on_model_mismatch = "stop"` 时遇到不认可的模型直接停下；工具参数被当成答案时提醒一次。当前中转服务每次都报告 `gpt-6.1-sol`，要不要写进认可列表由用户决定。
@@ -146,7 +147,7 @@ MCP 链：`mcp_client.py` → `mcp_tool_loader.py` → `mcp_tool_adapter.py`。`
 Filesystem：`app/tools/filesystem/file_access.py`、`server.py`；WebSearch：`app/tools/web_search/web_search_service.py`、`models.py`、`server.py`。Tavily 密钥从启动环境传入，不硬编码。
 
 RAG：`knowledge_registry_tool.py` → `rag_search_service.py` → query rewrite、向量/BM25/hybrid、RRF、rerank、context builder；证据进入 Resources。
-基础设施在 `vector_embedding_service.py`、`vector_index_service.py`、`vector_store_manager.py`、`app/core/milvus_client.py`。建库命令是 `python -m app.knowledge 目录`，默认只预演，加 `--confirm` 才写入（D-068）。已有 Milvus 全局 alias 兼容逻辑，不能随意断开共享连接。
+基础设施在 `vector_embedding_service.py`、`vector_index_service.py`、`vector_store_manager.py`、`app/core/milvus_client.py`。建库命令是 `python -m app.knowledge 目录`，默认只预演，加 `--confirm` 才写入（D-068）。已有 Milvus 全局 alias 兼容逻辑，不能随意断开共享连接；建连接和断连接由 `MilvusClientManager` 的一把锁排队（D-133）。
 不要为了长期记忆或 Team 建第二套工具注册/模型框架。`app/agent/aiops` 已于 2026-11-08 删除（cleanup-stage0-001）；`mcp_demo` 只剩测试用的 `time_server.py` 和 `web_search_client.py`。
 
 ## 5. Memory + Context 的职责划分

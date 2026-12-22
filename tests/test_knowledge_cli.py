@@ -110,7 +110,7 @@ def test_list_documents_iterates_without_trusting_entity_count():
             pass
         def query(self, **kwargs):
             pytest.fail('不应再用 offset 分页查询')
-        def query_iterator(self, *, expr, output_fields, batch_size):
+        def query_iterator(self, *, expr, output_fields, batch_size, timeout):
             pages = [rows[i:i + batch_size] for i in range(0, len(rows), batch_size)] + [[]]
             events.append(('迭代', expr, tuple(output_fields), batch_size))
             class Iterator:

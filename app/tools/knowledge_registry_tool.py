@@ -1,5 +1,6 @@
 """Expose the existing RAG service through the application Tool protocol."""
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -12,6 +13,12 @@ from app.models.resources import ResourceType
 from app.models.run_state import RunMemory
 
 logger = logging.getLogger(__name__)
+
+
+def _load_search():
+    """Import services only when retrieval is requested, not during registration."""
+    from app.tools.knowledge_tool import asearch_knowledge
+    return asearch_knowledge
 
 
 class KnowledgeRegistryTool:
@@ -43,9 +50,7 @@ class KnowledgeRegistryTool:
             return ToolOutput(False, "", error="query must be the only argument and a non-empty string")
         search = self._search
         if search is None:
-            # Import services only when retrieval is requested, not during registration.
-            from app.tools.knowledge_tool import asearch_knowledge
-            search = asearch_knowledge
+            search = await asyncio.to_thread(_load_search)     # the first import takes seconds (D-133)
         from langchain_core.messages import AIMessage, HumanMessage
         history = []
         if self._conversation is not None:

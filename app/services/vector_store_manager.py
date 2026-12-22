@@ -168,7 +168,8 @@ class VectorStoreManager:
         method = getattr(vector_store, "similarity_search_with_score", None)
         if not callable(method):
             raise RuntimeError("vector store does not support scored L2 retrieval")
-        matches = method(query, k=k or config.rag_top_k)
+        # Without a deadline pymilvus retries a lost server for minutes (D-133).
+        matches = method(query, k=k or config.rag_top_k, timeout=config.milvus_timeout / 1000)
         return [(document, float(distance)) for document, distance in matches]
 
     def list_documents(self, batch_size: int = 1000) -> list[Document]:
@@ -183,7 +184,7 @@ class VectorStoreManager:
         documents: list[Document] = []
         iterator = collection.query_iterator(
             expr='id != ""', output_fields=["id", "content", "metadata"],
-            batch_size=max(1, int(batch_size)),
+            batch_size=max(1, int(batch_size)), timeout=config.milvus_timeout / 1000,
         )
         try:
             while True:

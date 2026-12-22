@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from dataclasses import replace
 from typing import Any, Iterable, Literal
 
@@ -16,6 +18,15 @@ from app.services.reciprocal_rank_fusion import reciprocal_rank_fuse
 
 
 RetrievalMode = Literal["dense", "bm25", "hybrid"]
+
+
+class RetrievalStopped(RuntimeError):
+    """Nobody waits for this retrieval any more, so its thread starts no further query (D-133)."""
+
+
+def _check_wanted(stopped: threading.Event | None) -> None:
+    if stopped is not None and stopped.is_set():
+        raise RetrievalStopped("retrieval was cancelled")
 
 
 class RagSearchService:
@@ -102,6 +113,7 @@ class RagSearchService:
         *,
         max_per_query_k: int = 8,
         candidate_limit: int = 20,
+        stopped: threading.Event | None = None,
     ) -> RagSearchResult:
         queries = self.build_queries(original_query, rewritten_queries)
         trace = RagTrace(
@@ -116,6 +128,7 @@ class RagSearchService:
         candidates: list[tuple[Document, float, str]] = []
         per_query_k = min(max(1, int(max_per_query_k)), max(6, int(retrieval_k)))
         for query in queries:
+            _check_wanted(stopped)
             matches = self.store_manager.search_with_scores(query, k=per_query_k)
             candidates.extend((doc, float(distance), query) for doc, distance in matches)
         candidates = sorted(candidates, key=lambda item: item[1])[: max(1, candidate_limit)]
@@ -168,6 +181,7 @@ class RagSearchService:
         retrieval_k: int = config.rag_bm25_top_k,
         *,
         candidate_limit: int = 20,
+        stopped: threading.Event | None = None,
     ) -> RagSearchResult:
         if self.keyword_retriever is None:
             raise RuntimeError("BM25 retrieval mode requires a KeywordRetriever")
@@ -185,6 +199,7 @@ class RagSearchService:
         best: dict[tuple[str, str], tuple[KeywordSearchResult, str]] = {}
         hits: dict[tuple[str, str], set[str]] = {}
         for query in queries:
+            _check_wanted(stopped)
             for result in self.keyword_retriever.search(query, k=max(1, int(retrieval_k))):
                 key = self._key(result.document)
                 hits.setdefault(key, set()).add(query)
@@ -229,15 +244,19 @@ class RagSearchService:
         rewritten_queries: Iterable[str] | None,
         retrieval_k: int,
         mode: RetrievalMode,
+        stopped: threading.Event | None = None,
     ) -> RagSearchResult:
         if mode == "dense":
-            return self._dense_search(original_query, None, rewritten_queries, retrieval_k)
+            return self._dense_search(
+                original_query, None, rewritten_queries, retrieval_k, stopped=stopped
+            )
         if mode == "bm25":
             return self._bm25_search(
                 original_query,
                 rewritten_queries,
                 retrieval_k=max(retrieval_k, config.rag_bm25_top_k),
                 candidate_limit=self.hybrid_candidate_k,
+                stopped=stopped,
             )
 
         dense = self._dense_search(
@@ -247,12 +266,14 @@ class RagSearchService:
             retrieval_k=max(retrieval_k, self.hybrid_candidate_k),
             max_per_query_k=self.hybrid_candidate_k,
             candidate_limit=self.hybrid_candidate_k,
+            stopped=stopped,
         )
         keyword = self._bm25_search(
             original_query,
             rewritten_queries,
             retrieval_k=max(retrieval_k, config.rag_bm25_top_k),
             candidate_limit=self.hybrid_candidate_k,
+            stopped=stopped,
         )
         keyword_results = [
             KeywordSearchResult(
@@ -322,9 +343,21 @@ class RagSearchService:
         retrieval_k: int = 8,
         retrieval_mode: RetrievalMode | None = None,
     ) -> RagSearchResult:
-        """Retrieve candidates, optionally rerank, then apply final top-k."""
+        """Retrieve candidates, optionally rerank, then apply final top-k.
+
+        Retrieval (embedding, Milvus, BM25) is synchronous and runs in a thread, so other tasks,
+        cancellation and deadlines keep working (D-133). A cancelled call returns at once; its
+        thread finishes the request it is in, starts no other, and its result goes nowhere.
+        """
         mode = retrieval_mode or self.retrieval_mode
-        result = self._retrieve_candidates(original_query, rewritten_queries, retrieval_k, mode)
+        stopped = threading.Event()
+        try:
+            result = await asyncio.to_thread(
+                self._retrieve_candidates, original_query, rewritten_queries, retrieval_k, mode, stopped
+            )
+        except asyncio.CancelledError:
+            stopped.set()
+            raise
         if self.reranker_service is None:
             reranked_candidates = result.ranked
         else:

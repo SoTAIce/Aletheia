@@ -1,5 +1,6 @@
 """DashScope embedding adapter for LangChain."""
 
+import threading
 from typing import Any
 
 from langchain_core.embeddings import Embeddings
@@ -53,27 +54,29 @@ class DashScopeEmbeddings(Embeddings):
         self.timeout = timeout
         self.max_retries = max_retries
         self._client = client
+        self._client_lock = threading.Lock()     # builds and searches run in threads (D-133)
 
     @property
     def client(self) -> Any:
         """Create the external client only when an embedding is requested."""
-        if self._client is None:
-            normalized_key = self.api_key.lower()
-            if not normalized_key or normalized_key in self._PLACEHOLDER_KEYS:
-                raise EmbeddingConfigError("DASHSCOPE_API_KEY is not configured")
-            self._client = OpenAI(
-                api_key=self.api_key,
-                base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
-                timeout=self.timeout,
-                max_retries=self.max_retries,
-            )
-            logger.info(
-                "DashScope embeddings initialized: model={}, dimensions={}, key={}",
-                self.model,
-                self.dimensions,
-                self._mask_api_key(self.api_key),
-            )
-        return self._client
+        with self._client_lock:
+            if self._client is None:
+                normalized_key = self.api_key.lower()
+                if not normalized_key or normalized_key in self._PLACEHOLDER_KEYS:
+                    raise EmbeddingConfigError("DASHSCOPE_API_KEY is not configured")
+                self._client = OpenAI(
+                    api_key=self.api_key,
+                    base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+                    timeout=self.timeout,
+                    max_retries=self.max_retries,
+                )
+                logger.info(
+                    "DashScope embeddings initialized: model={}, dimensions={}, key={}",
+                    self.model,
+                    self.dimensions,
+                    self._mask_api_key(self.api_key),
+                )
+            return self._client
 
     @staticmethod
     def _mask_api_key(api_key: str) -> str:

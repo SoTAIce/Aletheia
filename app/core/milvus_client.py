@@ -1,5 +1,7 @@
 """Milvus connection and collection lifecycle management."""
 
+import threading
+
 from loguru import logger
 from pymilvus import (
     Collection,
@@ -51,12 +53,20 @@ class MilvusClientManager:
         self.collection_name = collection_name or self.COLLECTION_NAME
         self._client: MilvusClient | None = None
         self._collection: Collection | None = None
+        # Builds, searches and status checks share this connection from several threads, and
+        # pymilvus keeps connections in a plain dict: opening and closing is one at a time, and
+        # nobody sees a collection that is still loading (D-133). Queries do not take the lock.
+        self._lock = threading.RLock()
 
     @property
     def vector_dim(self) -> int:
         return config.embedding_dimensions
 
     def connect(self, *, read_only: bool = False) -> MilvusClient:
+        with self._lock:
+            return self._connect(read_only=read_only)
+
+    def _connect(self, *, read_only: bool) -> MilvusClient:
         if self._collection is not None and self._client is not None:
             return self._client
 
@@ -175,9 +185,10 @@ class MilvusClientManager:
             self._collection.load()
 
     def get_collection(self) -> Collection:
-        if self._collection is None:
-            raise RuntimeError("Milvus collection is not initialized; call connect() first")
-        return self._collection
+        with self._lock:
+            if self._collection is None:
+                raise RuntimeError("Milvus collection is not initialized; call connect() first")
+            return self._collection
 
     def health_check(self) -> bool:
         if self._client is None:
@@ -190,6 +201,10 @@ class MilvusClientManager:
             return False
 
     def close(self) -> None:
+        with self._lock:
+            self._close()
+
+    def _close(self) -> None:
         if self._collection is not None:
             try:
                 self._collection.release()

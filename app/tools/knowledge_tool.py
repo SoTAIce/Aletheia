@@ -1,5 +1,7 @@
 """Knowledge retrieval tool and its testable service function."""
 
+import asyncio
+import threading
 from typing import Any, Literal, Sequence, TypedDict
 
 from langchain_core.documents import Document
@@ -32,57 +34,84 @@ class KnowledgeArtifact(TypedDict):
 _query_rewrite_service: QueryRewriteService | None = None
 _keyword_retriever: InMemoryBM25Retriever | None = None
 _reranker_service: RerankerService | None = None
+# Retrieval runs in threads (D-133). Each lazily built service has a lock, so it is built once.
+_rewrite_lock = threading.Lock()
+_reranker_lock = threading.Lock()
+# The build lock is held while the index is read from Milvus and built; the state lock only for a
+# moment, so dropping the index never waits for a build.
+_keyword_build_lock = threading.Lock()
+_keyword_state_lock = threading.Lock()
+_keyword_version = 0
 
 
 def get_query_rewrite_service() -> QueryRewriteService:
+    """Creating the client takes seconds the first time: call it in a thread."""
     global _query_rewrite_service
-    if _query_rewrite_service is None:
-        _query_rewrite_service = QueryRewriteService(
-            ChatQwen(
-                model=config.rag_query_rewrite_model,
-                api_key=config.dashscope_api_key,
-                base_url=config.dashscope_base_url,
-                temperature=0,
+    with _rewrite_lock:
+        if _query_rewrite_service is None:
+            _query_rewrite_service = QueryRewriteService(
+                ChatQwen(
+                    model=config.rag_query_rewrite_model,
+                    api_key=config.dashscope_api_key,
+                    base_url=config.dashscope_base_url,
+                    temperature=0,
+                )
             )
-        )
-    return _query_rewrite_service
+        return _query_rewrite_service
 
 
 def get_keyword_retriever() -> InMemoryBM25Retriever | None:
-    """Build one process-local lexical index from the current Milvus snapshot."""
+    """Build one process-local lexical index from the current Milvus snapshot.
+
+    Blocks while the index is built: call it in a thread. An index dropped while it was being
+    built serves the search that asked for it but is not kept, since its snapshot is outdated.
+    """
     global _keyword_retriever
     if config.rag_retrieval_mode == "dense":
         return None
-    if _keyword_retriever is None:
-        _keyword_retriever = InMemoryBM25Retriever(vector_store_manager.list_documents())
-    return _keyword_retriever
+    with _keyword_state_lock:
+        if _keyword_retriever is not None:
+            return _keyword_retriever
+    with _keyword_build_lock:
+        with _keyword_state_lock:
+            if _keyword_retriever is not None:
+                return _keyword_retriever
+            version = _keyword_version
+        retriever = InMemoryBM25Retriever(vector_store_manager.list_documents())
+        with _keyword_state_lock:
+            if version == _keyword_version:
+                _keyword_retriever = retriever
+        return retriever
 
 
 def invalidate_keyword_index() -> None:
     """Drop the cached lexical index so the next search rebuilds from Milvus."""
-    global _keyword_retriever
-    _keyword_retriever = None
+    global _keyword_retriever, _keyword_version
+    with _keyword_state_lock:
+        _keyword_version += 1
+        _keyword_retriever = None
 
 
 def get_reranker_service() -> RerankerService:
-    """Lazily load the local BGE model only when reranking is enabled."""
+    """Lazily load the local BGE model only when reranking is enabled; call it in a thread."""
     global _reranker_service
-    if _reranker_service is None:
-        provider = None
-        if config.rag_enable_rerank:
-            provider = LocalCrossEncoderRerankerProvider(
-                config.rag_rerank_model,
-                config.rag_rerank_cache_dir,
-                offline=True,
+    with _reranker_lock:
+        if _reranker_service is None:
+            provider = None
+            if config.rag_enable_rerank:
+                provider = LocalCrossEncoderRerankerProvider(
+                    config.rag_rerank_model,
+                    config.rag_rerank_cache_dir,
+                    offline=True,
+                )
+            _reranker_service = RerankerService(
+                provider=provider,
+                enabled=config.rag_enable_rerank,
+                candidate_limit=config.rag_rerank_top_k,
+                model=config.rag_rerank_model,
+                timeout_seconds=config.rag_rerank_timeout_seconds,
             )
-        _reranker_service = RerankerService(
-            provider=provider,
-            enabled=config.rag_enable_rerank,
-            candidate_limit=config.rag_rerank_top_k,
-            model=config.rag_rerank_model,
-            timeout_seconds=config.rag_rerank_timeout_seconds,
-        )
-    return _reranker_service
+        return _reranker_service
 
 
 def _message_text(message: BaseMessage) -> str:
@@ -172,7 +201,7 @@ async def asearch_knowledge(
 
     rewrite_result = QueryRewriteResult()
     try:
-        service = rewrite_service or get_query_rewrite_service()
+        service = rewrite_service or await asyncio.to_thread(get_query_rewrite_service)
         rewrite_result = await service.rewrite(query, chat_history)
     except Exception as exc:
         rewrite_result = QueryRewriteResult(
@@ -182,8 +211,8 @@ async def asearch_knowledge(
     try:
         result = await RagSearchService(
             vector_store_manager,
-            reranker_service=get_reranker_service(),
-            keyword_retriever=get_keyword_retriever(),
+            reranker_service=await asyncio.to_thread(get_reranker_service),
+            keyword_retriever=await asyncio.to_thread(get_keyword_retriever),
             retrieval_mode=config.rag_retrieval_mode,
         ).asearch(
             query,
