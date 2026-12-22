@@ -423,6 +423,10 @@ class FileAccess:
         The target may be new; its parent must exist and be an allowed directory.
         Validate path syntax and links before returning an absolute destination.
         Do not create directories or modify files here.
+
+        Windows opens one file under several names (a DOS short name, another case), so the
+        checks run again on the real name, and that name is returned: replacing a file under
+        another name would rename it (D-132).
         """
         if self._write_root is None:
             raise PermissionError("file writing is disabled; configure write_root")
@@ -477,9 +481,13 @@ class FileAccess:
         parent = candidate.parent.resolve(strict=True)
         if not parent.is_relative_to(self._write_root):
             raise PermissionError("path is outside the allowed write root")
-        destination = parent / candidate.name
-        if not destination.resolve(strict=False).is_relative_to(self._write_root):
+        destination = Path(os.path.realpath(parent / candidate.name))
+        if not destination.is_relative_to(self._write_root):
             raise PermissionError("path is outside the allowed write root")
+        if is_protected_write_path(destination.relative_to(self._write_root).parts):
+            raise PermissionError(PROTECTED_MESSAGE)
+        if self._is_denied(destination):
+            raise PermissionError(DENIED_MESSAGE)
         return destination
 
         

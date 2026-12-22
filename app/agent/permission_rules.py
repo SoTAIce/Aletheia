@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import os
+import re
 from pathlib import Path, PureWindowsPath
 import tomllib
 from typing import Any
@@ -240,11 +241,23 @@ def _is_absolute_literal(text: str) -> bool:
     return False
 
 
+# Another Windows name for the same file: a DOS short name (PRIVAT~1), or a trailing dot or space.
+_ALIAS_SEGMENT = re.compile(r'(?=[^.]{2,8}(?:\.|$))[^.]+~[0-9]+(?:\.[^.]{0,3})?|.*[. ]')
+
+
 def _normalize_call_path(raw: Any, workspace: str | Path | None, *, case_insensitive: bool) -> tuple[str, tuple[str, ...]]:
     """Normalize a path argument from args_preview without touching the filesystem.
 
-    Returns ('parts', tuple_of_segments) or ('unknown', ()).
+    Returns ('parts', tuple_of_segments) or ('unknown', ()). On Windows a segment that may be
+    another name of a file is unknown too, so deny and ask rules still apply (D-132).
     """
+    state, parts = _split_call_path(raw, workspace, case_insensitive=case_insensitive)
+    if case_insensitive and any(_ALIAS_SEGMENT.fullmatch(part) for part in parts):
+        return 'unknown', ()
+    return state, parts
+
+
+def _split_call_path(raw: Any, workspace: str | Path | None, *, case_insensitive: bool) -> tuple[str, tuple[str, ...]]:
     if isinstance(raw, dict):
         if raw.get('omitted_chars', 0) > 0:
             return 'unknown', ()
