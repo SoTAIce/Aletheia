@@ -526,9 +526,11 @@ class LoopRun:
                  'runner': self._runner.runner_id,
                  'seconds': round(time.monotonic() - started, 3), 'tools': [dict(c) for c in self._watch.calls]}
         if exc is None:
-            # The answer's host flags (D-087, D-123, D-125), from the one table in notices.py (D-127).
+            # The answer's host flags (D-087, D-123, D-125), from the one table in notices.py (D-127),
+            # read from the loop that wrote the answer: a runner may wrap it (D-136).
+            source = getattr(self._runner.runner, 'answered_by', None) or self._runner.runner
             for attr, key, _ in ANSWER_FLAGS:
-                value = flag_value(key, getattr(self._runner.runner, attr, None))
+                value = flag_value(key, getattr(source, attr, None))
                 if value is not None:
                     entry[key] = value
         self._step_log.append(entry)

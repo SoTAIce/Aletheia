@@ -200,9 +200,12 @@ class LoopResumeStore:
 
 @dataclass(frozen=True, slots=True)
 class HostToolResult:
-    """A host reply; a non-None answer requests task completion through the finish gates."""
+    """A host reply; a non-None answer requests task completion through the finish gates.
+
+    answered_by is the member loop that wrote answer: its flags describe the answer (D-136)."""
     content: str
     answer: str | None = None
+    answered_by: object = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,6 +265,9 @@ class AgentLoopRunner:
         self.json_answer = False
         # The final answer hit the output limit (D-135): 'joined' from several replies, or 'unfinished'.
         self.long_reply: str | None = None
+        # The loop that wrote the final answer, whose flags above LoopRun reads (D-136): this one, or
+        # the member whose answer a host tool handed over.
+        self.answered_by = self
         self.current_round = 0
 
     async def _generate(self, messages, tools, refs):
@@ -396,6 +402,7 @@ class AgentLoopRunner:
         self.cut_short = None
         self.json_answer = False
         self.long_reply = None
+        self.answered_by = self
         self._limit = limit = OutputLimitRepair()
         host_calls = 0
         watch = StallWatch(options.stall_rounds, options.stall_wrap_up, self._effect)
@@ -564,6 +571,7 @@ class AgentLoopRunner:
                     if reply.answer is not None:
                         rejected = await finish.gate()
                         if rejected is None:
+                            self.answered_by = reply.answered_by or self
                             return self._output(reply.answer, StepOutcome.SUCCEEDED, None, calls, results, refs)
                         messages.append(rejected)
                     continue

@@ -27,7 +27,7 @@ _VALUES = {'cut_short': CUT_SHORT_REASONS, 'long_reply': LONG_REPLIES}     # fla
 MAX_PROVIDER_NOTICE_CHARS = 300
 
 # Flags of a finished loop: (runner attribute, step log key, usage key). LoopRun copies a set flag
-# from the runner to the step log and, for the run's last step of a completed task, to usage.
+# from the loop that wrote the answer (answered_by, D-136) to the step log and, for the run's last step of a completed task, to usage.
 ANSWER_FLAGS = (
     ('unverified', 'unverified', 'unverified_changes'),
     ('cut_short', 'cut_short', 'cut_short'),

@@ -115,6 +115,21 @@ def _evidence(seen):
     return written, last_run
 
 
+def _note_incomplete(report, runner):
+    """Tell the reader of a member's report when the member did not finish (D-136); host text only."""
+    notes = []
+    if runner.cut_short == 'stall':
+        notes.append('the host ended the member early because it kept re-reading the same content')
+    elif runner.cut_short:
+        notes.append('the member used up its tool budget')
+    if runner.long_reply == 'unfinished':
+        notes.append('its reply hit the output limit and is unfinished')
+    elif runner.long_reply:
+        notes.append('its reply hit the output limit and was joined from several parts')
+    if notes:
+        report['note'] = '; '.join(notes) + '. The work or the result may be incomplete.'
+
+
 class MemberSpawner:
     """Builds and runs one fresh member loop over observed grants (the team and explore share it).
 
@@ -161,6 +176,7 @@ class _Run:
         self.writes = 0                 # successful or unseen writes so far
         self.approved_at = None         # self.writes when the last approval was given
         self.last_success = None        # content of the latest succeeded worker
+        self.last_worker = None         # the loop that wrote it
 
 
 class DelegatingLoopRunner:
@@ -320,8 +336,9 @@ class DelegatingLoopRunner:
                 run.calls.append(replace(call, call_id=f'{name}/{call.call_id}'))
                 run.results.append(replace(result, call_id=f'{name}/{result.call_id}'))
             run.refs.extend(r for r in output.source_refs if r not in run.refs)
+            _note_incomplete(report, runner)
             if role == 'worker':
-                run.last_success = output.content
+                run.last_success, run.last_worker = output.content, runner
         finally:
             self.format_repair_count += runner.format_repair_count
         run.gate_results.extend(seen)
@@ -361,12 +378,12 @@ class DelegatingLoopRunner:
         if (run.writes > 0 and report['status'] == 'succeeded' and accepted.allow
                 and (self.options.require_passing_run or self.options.review) and run.last_success is not None):
             answer = run.last_success
-        return HostToolResult(json.dumps(report, ensure_ascii=False), answer)
+        return HostToolResult(json.dumps(report, ensure_ascii=False), answer, run.last_worker)
 
     async def run(self, context):
         run = _Run()
         self.format_repair_count = 0
-        self.long_reply = None      # the lead's final answer hit the output limit (D-135)
+        self.answered_by = None     # the lead, or the worker whose answer completed the task (D-136)
         gate = PassingRunGate(require_passing_run=self.options.require_passing_run, review=self.options.review)
         # Adding the team's gate must not turn a run without hooks into an installed one, or the lead's
         # model and tool calls would pass unchecked instead of being refused (hooks_not_installed).
@@ -395,7 +412,7 @@ class DelegatingLoopRunner:
             with using_hooks(hooks) if hooks is not None else nullcontext():
                 with model_purpose('lead'):
                     output = await lead.run(context)
-            self.long_reply = lead.long_reply
+            self.answered_by = lead.answered_by
             return replace(output, observation=json.dumps({'team': 'loop',
                 'delegations': run.budget['delegations'], 'members': [e['member'] for e in run.trace]}),
                 tool_calls=tuple(run.calls), tool_results=tuple(run.results), source_refs=tuple(run.refs))
@@ -542,6 +559,7 @@ class ExploreDelegation:
             report['note'] = 'the member ended without a conclusion; continue the work yourself'
         else:
             report.update(status='succeeded', result=output.content[:o.report_chars])
+            _note_incomplete(report, runner)
         finally:
             self.format_repair_count += runner.format_repair_count
             if meter is not None:
@@ -593,8 +611,8 @@ class ExploreLoopRunner:
         return self.loop.format_repair_count + self.explore.format_repair_count
 
     @property
-    def long_reply(self):
-        return self.loop.long_reply
+    def answered_by(self):
+        return self.loop.answered_by
 
     async def run(self, context):
         self._context = context
