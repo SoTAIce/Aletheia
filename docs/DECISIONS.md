@@ -1619,7 +1619,7 @@
   - 新的文件工具用 `create_server` 里的 `tool(...)` 注册，不直接用 `mcp.tool`；
   - `FileAccess` 抛出的异常不变；`old text not found` 和 `old text appears` 两句不能改，宿主靠它们分类（D-120）；
   - 用户自己接的 MCP 服务（D-095）的报错不处理。
-- 已知限制：`list_directory` 和 `search_files` 仍能从报错的不同看出工作目录外某个路径是否存在（读不到内容），用户定为另外处理。
+- 已知限制：`list_directory` 和 `search_files` 仍能从报错的不同看出工作目录外某个路径是否存在（读不到内容），用户定为另外处理。后续：见 D-131。
 - 来源：用户 2026-12-22 对方案第 8 节“按推荐定”。由 Claude 实施。
 - 记录：[方案](tool_error_paths_plan.md) 第 9 节；测试 `tests/tools/test_tool_error_paths.py`；录制对照 `team_delivery.json` 离线更新了一条工具结果，是有意的变化。
 
@@ -1668,3 +1668,15 @@
   - 扫描上限和跳过的目录不变（`.venv`、`node_modules`、`__pycache__` 里的密钥仍看得到），但跳过的目录里有关闭的目录时会展开；直接挂载的子目录里仍能新建自动执行目录。
 - 来源：用户 2026-12-21 对方案第 9 节“按推荐定”。由 Claude 实施。
 - 记录：[方案](protected_alias_plan.md) 第 10 节；测试 `tests/test_sandbox_mounts.py`，真实容器测试在 `tests/test_sandbox_docker.py`。
+
+## D-131 2026-12-21 文件工具不透露看不到的路径是否存在
+
+- 起因：D-130 的已知限制。读、列目录、搜索都是先要求路径存在、再判断能不能看，“找不到”和“在范围之外”的不同就透露了外面有没有这个文件；受保护和关闭的路径也一样。详见 [方案](outside_path_probe_plan.md)。
+- 决策：`FileAccess._resolve_inside` 是读、列目录、搜索共用的唯一解析入口，顺序固定：先只按文字判断是否在根目录内（不碰磁盘），再解析链接判断，再查受保护和关闭，最后才要求存在。git 工具经过它，联接的问题一起消失。
+- 被否方案：直接拒绝绝对路径和 `..`（会改变现在能用的写法，也解决不了联接）。
+- 约束：
+  - 新的读取入口用 `_resolve_inside`，不要先查存在再判断范围；
+  - 受保护的文件不存在时也只说“受保护”；
+  - 用短文件名或 `subst` 盘符写的、指向工作目录的绝对路径会被拒绝。
+- 来源：用户 2026-12-21“按推荐定”。由 Claude 实施。
+- 记录：[方案](outside_path_probe_plan.md) 第 8 节；测试 `tests/tools/test_outside_paths.py`。

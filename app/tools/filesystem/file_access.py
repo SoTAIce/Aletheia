@@ -19,6 +19,7 @@ _AUTORUN_DIRS = frozenset({".github", ".vscode", ".idea", ".devcontainer"})
 _AUTORUN_FILES = frozenset({"sitecustomize.py", "usercustomize.py"})
 _AUTORUN_SUFFIXES = (".pth",)
 PROTECTED_MESSAGE = "path is protected: secrets, VCS internals and auto-run files are off limits"
+OUTSIDE_MESSAGE = "path is outside the allowed root"
 DENIED_MESSAGE = "path is in a folder the user has closed to the agent"
 
 
@@ -95,6 +96,42 @@ class FileAccess:
     def _is_denied(self, path: Path) -> bool:
         return any(path == d or d in path.parents for d in self._denied)
 
+    def _resolve_inside(self, path: str) -> Path:
+        """The real path of an existing entry the model may see.
+
+        "Not found" is only said about places the model may look at. Outside the root, in protected
+        and in closed places the answer is the same whether the path exists or not (D-131), so the
+        order matters: the text alone first, which touches no other drive or network share, then the
+        links, and existence last.
+        """
+        if not isinstance(path, str):
+            raise TypeError("path must be a string")
+
+        if not path.strip():
+            raise ValueError("path must not be empty")
+
+        if "\x00" in path:
+            raise ValueError("path must not contain null bytes")
+
+        candidate = Path(os.path.normpath(self._root / path))
+        if not candidate.is_relative_to(self._root):
+            raise PermissionError(OUTSIDE_MESSAGE)
+        try:
+            real = Path(os.path.realpath(candidate))
+        except (OSError, ValueError):
+            raise PermissionError(OUTSIDE_MESSAGE) from None
+
+        if not real.is_relative_to(self._root):
+            raise PermissionError(OUTSIDE_MESSAGE)
+
+        if is_secret_path(real.relative_to(self._root).parts):
+            raise PermissionError(PROTECTED_MESSAGE)
+
+        if self._is_denied(real):
+            raise PermissionError(DENIED_MESSAGE)
+
+        return real.resolve(strict=True)
+
     def resolve_read_path(self, path: str) -> Path:
         if not isinstance(path, str):
             raise TypeError("path must be a string")
@@ -116,18 +153,7 @@ class FileAccess:
         if ":" in path:
             raise ValueError("alternate data streams are not allowed")
 
-        candidate = self._root / relative_path
-
-        resolved_path = candidate.resolve(strict=True)
-
-        if not resolved_path.is_relative_to(self._root):
-            raise PermissionError("path is outside the allowed root")
-
-        if is_secret_path(resolved_path.relative_to(self._root).parts):
-            raise PermissionError(PROTECTED_MESSAGE)
-
-        if self._is_denied(resolved_path):
-            raise PermissionError(DENIED_MESSAGE)
+        resolved_path = self._resolve_inside(path)
 
         if not resolved_path.is_file():
             raise ValueError("path must point to a regular file")
@@ -199,7 +225,8 @@ class FileAccess:
         except re.error as exc:
             raise ValueError(f"invalid regular expression: {exc.msg}") from None
 
-        start = self.resolve_read_path(path) if (self._root / path).is_file() else self.resolve_directory_path(path)
+        is_file = self._resolve_inside(path).is_file()
+        start = self.resolve_read_path(path) if is_file else self.resolve_directory_path(path)
         links = [0]
         files = [start] if start.is_file() else self._search_walk(start, links)
         matches, searched, skipped, truncated = [], 0, 0, False
@@ -288,29 +315,7 @@ class FileAccess:
         ) from last_error
 
     def resolve_directory_path(self, path: str) -> Path:
-        if not isinstance(path, str):
-            raise TypeError("path must be a string")
-
-        if not path.strip():
-            raise ValueError("path must not be empty")
-
-        if "\x00" in path:
-            raise ValueError("path must not contain null bytes")
-
-        relative_path = Path(path)
-
-        candidate = self._root / relative_path
-        
-        resolved_path = candidate.resolve(strict=True)
-
-        if not resolved_path.is_relative_to(self._root):
-            raise PermissionError("path is outside the allowed root")
-
-        if is_secret_path(resolved_path.relative_to(self._root).parts):
-            raise PermissionError(PROTECTED_MESSAGE)
-
-        if self._is_denied(resolved_path):
-            raise PermissionError(DENIED_MESSAGE)
+        resolved_path = self._resolve_inside(path)
 
         if not resolved_path.is_dir():
             raise ValueError("path must point to a directory")
