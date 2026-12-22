@@ -2124,6 +2124,26 @@
         "protected-alias-001"
       ],
       "evidence": "Implemented by Claude 2026-12-21 (plan section 7 approved as recommended). main fd768cf, pushed. Verified together with D-132 and D-134: 3089 passed 32 skipped; GitHub run 50990265252 green. Symbolic links and subst drives not tested on this machine (junctions were)."
+    },
+    {
+      "id": "output-limit-001",
+      "name": "A reply cut at the output limit is continued or split instead of failing the task",
+      "description": "D-135, docs/output_limit_plan.md: app/agent/output_limit.py repairs a cut reply at most twice per run; the host joins the parts, a cut tool call never runs, a joined or unfinished answer carries long_reply and a notice; failure kind output_limit.",
+      "status": "done",
+      "dependencies": [
+        "finish-pipeline-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-21 (plan section 7 approved as recommended, with 10 authorized live calls on direct qwen3.8-flash, all used before implementing). main 55b5c16, pushed. 3114 passed 32 skipped; 19 of 25 new tests fail on the old code; GitHub run 50999972126 green. No full live task after the change."
+    },
+    {
+      "id": "answer-flags-001",
+      "name": "Delegated and team runs keep the notices on their answers",
+      "description": "D-136, docs/answer_flags_plan.md: LoopRun reads ANSWER_FLAGS from answered_by, the loop that wrote the answer, also when a worker's answer completes a team task; a member's report carries a host note when the member did not finish.",
+      "status": "done",
+      "dependencies": [
+        "output-limit-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-21 (plan section 7 approved as recommended; the note on shortened reports left for later). main a09f530, pushed. 3139 passed 32 skipped; 16 of 24 new tests compared fail on the old code; GitHub run 51007875119 green. Not verified with a live model."
     }
   ],
   "cleanup_2026_11_04": {
@@ -2134,7 +2154,7 @@
     "baseline": "1093 passed, 2 skipped before test removal"
   },
   "schema_version": 2,
-  "updated_at": "2026-12-21",
+  "updated_at": "2026-12-22",
   "active_feature": null,
   "verification_context": {
     "tests_present": true,
