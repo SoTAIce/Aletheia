@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { answerNotices } from '../src/lib/notices'
+import { answerNotices, modeHint } from '../src/lib/notices'
 
 // Run from client/frontend (npm test, check.ps1).
 const backendTable = readFileSync(resolve(process.cwd(), '../../app/agent/notices.py'), 'utf-8')
@@ -17,6 +17,15 @@ describe('host notices (D-127)', () => {
     expect(answerNotices({ notices: [{ code: 'x' }, { text: '' }, null as never, { text: '丙' }] })).toEqual(['丙'])
     expect(answerNotices({ json_answer: true, unverified_changes: true })).toEqual([])
     expect(answerNotices(null)).toEqual([])
+  })
+
+  it('warn before a team writes code nobody can run (D-144)', () => {
+    const team = { mode: 'team', write: true }
+    expect(modeHint({ sandbox_available: false }, team)).toContain('没有开沙箱')
+    expect(modeHint({ sandbox_available: true }, team)).toBe('')
+    expect(modeHint({}, team)).toBe('')
+    expect(modeHint({ sandbox_available: false }, { ...team, write: false })).toBe('')
+    expect(modeHint({ sandbox_available: false }, { ...team, mode: 'auto' })).toBe('')
   })
 
   it('keep no copy of the backend texts', () => {

@@ -84,11 +84,12 @@ def service(tmp_path=None, model=None, **kw):
 
 def test_the_service_offers_team_modes_only_when_the_team_was_prepared():
     assert service().run_options() == {'modes': ['single'], 'default_mode': 'single', 'memory_available': False,
-                                       'runners': ['loop'], 'default_runner': 'loop'}
+                                       'sandbox_available': False, 'runners': ['loop'], 'default_runner': 'loop'}
     assert service(execution_mode='auto').run_options()['modes'] == ['single', 'auto']   # the default stays usable
     prepared = service(team_options=SANDBOX, longterm_memory=FakeLongterm())
     assert prepared.run_options() == {'modes': ['single', 'team', 'auto'], 'default_mode': 'single',
-                                      'memory_available': True, 'runners': ['loop'], 'default_runner': 'loop'}
+                                      'memory_available': True, 'sandbox_available': False,
+                                      'runners': ['loop'], 'default_runner': 'loop'}
 
 
 async def test_unavailable_choices_are_refused_before_anything_runs(fake_runtime):
@@ -221,14 +222,14 @@ async def test_health_reports_what_each_message_may_choose(tmp_path):
     assert health['write_enabled'] is False and health['longterm_memory'] is False   # kept unchanged
     assert health['options'] == {'modes': ['single'], 'default_mode': 'single', 'write_available': False,
                                  'write_default': False, 'memory_available': False, 'memory_default': False,
-                                 'runners': ['loop'], 'default_runner': 'loop'}
+                                 'sandbox_available': False, 'runners': ['loop'], 'default_runner': 'loop'}
     svc = service(tmp_path, execution_mode='auto', team_options=SANDBOX, longterm_memory=FakeLongterm())
     async with api(svc, write_enabled=True) as web:
         health = (await web.client.get('/api/health')).json()
     assert health['options'] == {'modes': ['single', 'team', 'auto'], 'default_mode': 'auto',
                                  'write_available': True, 'write_default': True,
                                  'memory_available': True, 'memory_default': True,
-                                 'runners': ['loop'], 'default_runner': 'loop'}
+                                 'sandbox_available': False, 'runners': ['loop'], 'default_runner': 'loop'}
 
 
 @pytest.mark.parametrize('options, code', [

@@ -3352,7 +3352,14 @@
     "content": "已写入：`/parse_duration.py`",
     "failure_kind": null,
     "model_calls": 45,
-    "flags": {}
+    "flags": {
+     "notices": [
+      {
+       "code": "code_not_run",
+       "text": "注意：团队写了代码，但没有实际运行过，回答里说的“已核对”只是读代码得出的，请自己运行一遍再用。启动时加 --sandbox 可以让团队运行代码。"
+      }
+     ]
+    }
    }
   ],
   "written": {

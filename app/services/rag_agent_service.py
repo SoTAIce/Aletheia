@@ -557,7 +557,8 @@ class RagAgentService:
         offered = {'modes': [m for m in MODES if m in accepted], 'default_mode': self._execution_mode,
                    'runners': ['loop'],
                    'default_runner': self._single_runner,
-                   'memory_available': self._longterm_memory is not None}
+                   'memory_available': self._longterm_memory is not None,
+                   'sandbox_available': self._sandbox_enabled}      # else a team's code is never run (D-144)
         if self._workspace_servers is not None:      # only when offered, so the old answer stays as it was
             offered.update(workspace_available=True, default_workspace=self._default_workspace)
         return offered

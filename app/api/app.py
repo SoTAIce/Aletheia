@@ -338,6 +338,7 @@ def create_app(service, *, user_id: str, access_token: str = '', memory=None, wr
                 'write_available': write_enabled,
                 'write_default': write_enabled if write_default is None else bool(write_default and write_enabled),
                 'memory_available': offered['memory_available'], 'memory_default': offered['memory_available'],
+                'sandbox_available': bool(offered.get('sandbox_available')),
                 **({'workspace_available': True, 'default_workspace': offered.get('default_workspace'),
                     'system_drive': system_drive(), 'folder_picker': folder_picker is not None}
                    if offered.get('workspace_available') else {})}

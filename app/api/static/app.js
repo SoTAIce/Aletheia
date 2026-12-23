@@ -551,7 +551,7 @@ const MODE_NAMES = {single: '普通模式', team: '团队模式', auto: '自动�
 
 function applyCaps(caps) {
   // An older server without per-run options keeps the controls hidden.
-  if (!caps || !Array.isArray(caps.modes)) { state.caps = null; $('run-options').hidden = true; return; }
+  if (!caps || !Array.isArray(caps.modes)) { state.caps = null; $('run-options').hidden = true; $('mode-hint').hidden = true; return; }
   // A server from before D-065 offers no runner choice: never send one. Since D-076 the only runner is the loop.
   const runnerSupported = Array.isArray(caps.runners) && caps.runners.length > 0;
   const runners = runnerSupported ? caps.runners : ['loop'];
@@ -579,6 +579,13 @@ function applyCaps(caps) {
   renderOptions();
 }
 
+// D-144: shown before a team writes code that nobody can run; '' when there is nothing to say. An older
+// server does not say whether it has the sandbox.
+function modeHint(caps, opts) {
+  return opts.mode === 'team' && opts.write && caps.sandbox_available === false
+    ? '没有开沙箱，团队写的代码不会被运行' : '';
+}
+
 function renderOptions() {
   if (!state.caps) return;
   const caps = state.caps, opts = state.options, answering = Boolean(state.waiting);
@@ -602,6 +609,8 @@ function renderOptions() {
   renderPlace();
   $('attach-btn').disabled = answering || state.attachments.length >= MAX_ATTACHMENTS;
   $('attach-btn').title = answering ? '回答问题时不能附带文件' : '附加文本文件（也可以直接拖到输入框）';
+  $('mode-hint').textContent = answering ? '' : modeHint(caps, opts);
+  $('mode-hint').hidden = !$('mode-hint').textContent;
   $('opt-mode').disabled = answering;
   $('opt-persona').disabled = answering;
   $('persona-option').title = answering ? '回答问题时沿用原任务的人设' : '这个会话用的个性化人设';

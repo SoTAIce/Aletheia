@@ -791,6 +791,9 @@ async def interactive(service, args, read_line=None, write=print, memory=None, *
             waiting = None
 
 
+TEAM_WITHOUT_SANDBOX = '注意：没有开沙箱，团队写的代码不会被运行。加 --sandbox 可以让团队运行代码（需要 Docker）。'
+
+
 def sandbox_problem(write_root, sandbox):
     """Reason the sandbox cannot be used, checked before any model call; None when fine."""
     if not sandbox:
@@ -876,6 +879,8 @@ async def open_cli_service(args, stack: AsyncExitStack) -> CliSession | int:
     if problem:
         print(f'SandboxUnavailableError: {problem}')
         return 2
+    if getattr(args, 'execution_mode', 'single') == 'team' and write_root and not sandbox:
+        print(TEAM_WITHOUT_SANDBOX, file=sys.stderr, flush=True)   # never mixed into the answer (D-144)
     filesystem_root = args.filesystem_root or config.mcp_filesystem_root or None
     # Every directory passes the same checks; one on the system drive needs confirming (D-074).
     from app.services.workspace import WorkspacePolicy, confirm_startup

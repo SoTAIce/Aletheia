@@ -322,6 +322,7 @@ kbd { font: 11.5px/1 var(--mono); padding: 3px 6px; border: 1px solid var(--rule
 .composer.waiting-on { border-color: var(--warn); }
 .composer textarea { width: 100%; border: none; outline: none; background: transparent; resize: none; padding: 0; line-height: 1.6; max-height: 220px; min-height: 26px; }
 .composer-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+.mode-hint { margin: 4px 0 0; font-size: 12.5px; color: var(--warn); }
 .hint { margin-right: auto; font-size: 12.5px; color: var(--muted); }
 .run-options:not([hidden]) { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-right: auto; }
 .run-options:not([hidden]) + .hint { display: none; }

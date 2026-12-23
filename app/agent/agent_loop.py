@@ -259,6 +259,8 @@ class AgentLoopRunner:
         self.todo: list[dict] = []
         self.resumed = False
         self.unverified = False   # answered after changing files with no passing run since (D-087)
+        # The answer of a team that wrote code nobody ran; only the team sets it (D-144).
+        self.code_not_run = False
         # Why the final answer came with tools withheld: 'rounds', 'calls' or 'stall'; None when the
         # tool budget was not used up (D-123).
         self.cut_short: str | None = None
@@ -401,6 +403,7 @@ class AgentLoopRunner:
         finish = FinishPipeline(self, context, options)
         state = finish.state
         self.unverified = False
+        self.code_not_run = False
         self.cut_short = None
         self.json_answer = False
         self.long_reply = None

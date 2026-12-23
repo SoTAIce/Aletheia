@@ -48,6 +48,7 @@ export interface Caps {
   write_default: boolean
   memory_available: boolean
   memory_default: boolean
+  sandbox_available?: boolean
   workspace_available?: boolean
   default_workspace?: string | null
   system_drive?: string

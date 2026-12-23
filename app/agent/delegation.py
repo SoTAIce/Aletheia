@@ -5,6 +5,7 @@ import math
 import re
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
+from pathlib import PurePosixPath
 
 from app.agent.agent_loop import AgentLoopRunner, HostTool, HostToolResult, LoopOptions
 from app.agent.agent_loop import RUNNER_ID as LOOP_RUNNER_ID
@@ -115,6 +116,24 @@ def _evidence(seen):
             last_run = {'tool': result.tool_name, 'summary': result.content.splitlines()[0][:200]
                         if result.content else ''}
     return written, last_run
+
+
+# Files a user would run or open as a program; a team that writes only documents or data gets no note (D-144).
+CODE_SUFFIXES = frozenset((
+    '.py .pyw .ipynb .js .mjs .cjs .jsx .ts .tsx .vue .svelte .html .htm .sh .bash .ps1 .bat .cmd .sql '
+    '.go .rs .java .kt .scala .c .h .cc .cpp .hpp .cs .swift .rb .php .pl .lua .r .jl .dart').split())
+
+
+def _is_code(path):
+    return isinstance(path, str) and PurePosixPath(path.strip().replace('\\', '/')).suffix.lower() in CODE_SUFFIXES
+
+
+def _code_not_run(results):
+    """True when a code file was written and no run passed after the last such write (D-144). With the
+    sandbox the completion gate already rules this out; without it nobody can run anything."""
+    kept = [r for r in results if effect_of_name(r.tool_name) != 'write' or _is_code(r.path)]
+    written = any(r.success and effect_of_name(r.tool_name) == 'write' for r in kept)
+    return written and not has_passing_run_after_last_write(kept)
 
 
 def _shown_report(text, limit):
@@ -421,6 +440,7 @@ class DelegatingLoopRunner:
                 with model_purpose('lead'):
                     output = await lead.run(context)
             self.answered_by = lead.answered_by
+            self.answered_by.code_not_run = _code_not_run(run.gate_results)
             return replace(output, observation=json.dumps({'team': 'loop',
                 'delegations': run.budget['delegations'], 'members': [e['member'] for e in run.trace]}),
                 tool_calls=tuple(run.calls), tool_results=tuple(run.results), source_refs=tuple(run.refs))

@@ -1,7 +1,7 @@
 """The notes shown under an answer: one table, rendered by the host (D-127, docs/finish_pipeline_plan.md).
 
-A finished run's usage carries host flags (unverified_changes, cut_short, json_answer, long_reply) and, when the
-provider looked wrong, a host-written provider notice. answer_notices turns them into
+A finished run's usage carries host flags (unverified_changes, code_not_run, cut_short, json_answer, long_reply) and, when
+the provider looked wrong, a host-written provider notice. answer_notices turns them into
 [{'code', 'text'}] in display order; LoopRun puts that list into usage['notices'], and the web
 history recomputes it from an archived run's flags. The command line, the web page and the desktop
 client only show the texts, so a new note is one row in NOTICES plus the check that sets its flag.
@@ -14,6 +14,8 @@ _BUDGET = '注意：这次任务用完了工具调用额度，最后的回答是
 # code -> text, in display order. The provider notice, written by app/agent/provider_state.py, comes last.
 NOTICES = {
     'unverified_changes': '注意：这次改了文件，但最后一次修改之后没有通过的运行，结果未经验证。',   # D-087
+    'code_not_run': '注意：团队写了代码，但没有实际运行过，回答里说的“已核对”只是读代码得出的，请自己运行一遍再用。'
+                    '启动时加 --sandbox 可以让团队运行代码。',                                        # D-144
     'cut_short.rounds': _BUDGET,                                                                   # D-123
     'cut_short.calls': _BUDGET,
     'cut_short.stall': '注意：这次任务反复读同样的内容，宿主让它提前收尾，最后的回答可能没有做完。',
@@ -30,6 +32,7 @@ MAX_PROVIDER_NOTICE_CHARS = 300
 # from the loop that wrote the answer (answered_by, D-136) to the step log and, for the run's last step of a completed task, to usage.
 ANSWER_FLAGS = (
     ('unverified', 'unverified', 'unverified_changes'),
+    ('code_not_run', 'code_not_run', 'code_not_run'),
     ('cut_short', 'cut_short', 'cut_short'),
     ('json_answer', 'json_answer', 'json_answer'),
     ('long_reply', 'long_reply', 'long_reply'),

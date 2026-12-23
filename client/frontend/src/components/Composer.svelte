@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app, MAX_ATTACHMENTS } from '../lib/state.svelte'
   import { dirName } from '../lib/format'
+  import { modeHint } from '../lib/notices'
 
   let { onDir, onInstructions }: { onDir: () => void; onInstructions: () => void } = $props()
 
@@ -86,6 +87,9 @@
   <textarea bind:this={input} bind:value={text} rows="1" oninput={autosize} onkeydown={onKey}
             disabled={!app.ready || app.busy}
             placeholder={answering ? '在这里回答上面的问题' : '描述你想完成的事情（Enter 发送，Shift+Enter 换行）'}></textarea>
+  {#if app.caps && !answering && modeHint(app.caps, app.options)}
+    <p class="mode-hint">{modeHint(app.caps, app.options)}</p>
+  {/if}
   <div class="composer-bar">
     {#if app.caps}
       <select bind:value={app.options.mode} disabled={answering} title={answering ? '回答问题时沿用原任务的设置' : '执行模式'}>

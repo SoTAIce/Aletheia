@@ -205,7 +205,8 @@ async def test_the_token_is_required_everywhere(tmp_path):
                           'options': {'modes': ['single'], 'default_mode': 'single',     # D-051
                                       'runners': ['loop'], 'default_runner': 'loop',
                                       'write_available': False, 'write_default': False,
-                                      'memory_available': False, 'memory_default': False},
+                                      'memory_available': False, 'memory_default': False,
+                                      'sandbox_available': False},                       # D-144
                           'approval_tools': [],                                          # D-061
                           'permission_rules': 0,                                         # D-094
                           'mcp_servers': [],                                             # D-095

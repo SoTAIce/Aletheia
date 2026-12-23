@@ -5,6 +5,13 @@
 export const CANCELLED_NOTE = '任务已停止。停止前调用过的工具可能已经产生了副作用。'
 export const FAILED_NOTE = '任务没有完成，可以换个说法或拆小一点再试。'
 
+/** D-144: shown before a team writes code that nobody can run; '' when there is nothing to say. An
+ *  older backend does not say whether it has the sandbox. */
+export function modeHint(caps: { sandbox_available?: boolean }, opts: { mode: string; write: boolean }): string {
+  return opts.mode === 'team' && opts.write && caps.sandbox_available === false
+    ? '没有开沙箱，团队写的代码不会被运行' : ''
+}
+
 export interface Usage {
   model_calls?: number
   total_tokens?: number
@@ -13,6 +20,7 @@ export interface Usage {
   calls_with_cache_report?: number
   seconds?: number
   unverified_changes?: boolean
+  code_not_run?: boolean
   cut_short?: string
   json_answer?: boolean
   taint?: { source?: string; asked?: number; denied?: number }
