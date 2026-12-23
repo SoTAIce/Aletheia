@@ -52,6 +52,12 @@ export const FINAL_EVENTS = ['completed', 'blocked', 'failed', 'cancelled'] as c
 const OUTCOME: Record<string, [StepState, string]> = {
   succeeded: ['done', '完成'], failed: ['fail', '失败'], timeout: ['fail', '超时'], blocked: ['ask', '需要你回答'],
 }
+// The fixed step names of app/agent/agent_loop.py (LOOP_STEP, TEAM_STEP), as shown (D-143).
+const STEP_TITLES = new Map([
+  ['Deliver the active goal in one agent loop.', '在一个循环里完成任务'],
+  ['Deliver the active goal as one team task: the Team Lead delegates and verifies the work.',
+   '团队协作完成任务，由负责人分派和核对'],
+])
 const APPROVAL_ACTIONS: Record<string, string> = {
   write_file: '写入文件', edit_file: '修改文件', run_python: '运行 Python 代码', run_tests: '运行测试',
 }
@@ -139,7 +145,7 @@ export function applyEvent(run: LiveRun, type: string, event: Record<string, unk
       return null
     }
     case 'plan': {
-      const titles = Array.isArray(event.steps) ? (event.steps as unknown[]).map(String) : []
+      const titles = Array.isArray(event.steps) ? (event.steps as unknown[]).map((s) => STEP_TITLES.get(String(s)) ?? String(s)) : []
       const ids = Array.isArray(event.step_ids) ? (event.step_ids as unknown[]) : []
       if (Number(event.revision) > 1) {
         run.steps = run.steps.filter((s) => s.state === 'done' || s.state === 'fail')

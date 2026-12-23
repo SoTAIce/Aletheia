@@ -17,6 +17,12 @@ const TAG = {completed: ['done', '已完成'], blocked: ['ask', '等待你回答
              cancelled: ['', '已停止'], running: ['run', '进行中']};
 const OUTCOME = {succeeded: ['done', 'i-check', '完成'], failed: ['fail', 'i-x', '失败'],
                  timeout: ['fail', 'i-clock', '超时'], blocked: ['ask', 'i-question', '需要你回答']};
+// The fixed step names of app/agent/agent_loop.py (LOOP_STEP, TEAM_STEP), as shown (D-143).
+const STEP_TITLES = new Map([
+  ['Deliver the active goal in one agent loop.', '在一个循环里完成任务'],
+  ['Deliver the active goal as one team task: the Team Lead delegates and verifies the work.',
+   '团队协作完成任务，由负责人分派和核对'],
+]);
 // What a side-effect tool call is about to do, for the approval card (D-061).
 const APPROVAL_ACTIONS = {write_file: '写入文件', edit_file: '修改文件', run_python: '运行 Python 代码', run_tests: '运行测试'};
 const APPROVAL_RESULTS = {allow: '已允许', allow_all: '已允许（本次运行都允许）', deny: '已拒绝',
@@ -119,7 +125,8 @@ const state = {token: '', session: null, sessions: [], turns: [], waiting: null,
                commands: [], menuIndex: 0,                           // docs/personal_commands_plan.md
                schedules: [],                                       // D-139: scheduled tasks and how they ended
                knowledgeOn: false, knowledgeWrites: false,          // D-110: knowledge management
-               knowledgeSources: [], knowledgeTruncated: false, knowledgeTotal: 0,
+               knowledgeSources: null,                              // null: not read yet
+               knowledgeTruncated: false, knowledgeTotal: 0,
                knowledgePreview: null, knowledgePoll: null};
 
 // ---- small helpers --------------------------------------------------------------------
@@ -2070,7 +2077,7 @@ class LiveView {
           this.steps.append(el('li', 'route', `第 ${event.revision} 次规划`));
         }
         const ids = event.step_ids || [];
-        event.steps.forEach((title, n) => this.item(title, ids[n]));
+        event.steps.forEach((title, n) => this.item(STEP_TITLES.get(title) || title, ids[n]));
         this.say(`共 ${event.steps.length} 步，正在执行`);
         this.activateNext();
         break;
@@ -2738,6 +2745,7 @@ async function loadKnowledgeStatus() {
 async function loadKnowledgeSources() {
   const err = $('knowledge-sources-error');
   err.hidden = true;
+  renderKnowledgeSources();
   try {
     const data = await api('/api/knowledge/sources');
     state.knowledgeSources = Array.isArray(data.sources) ? data.sources : [];
@@ -2746,7 +2754,7 @@ async function loadKnowledgeSources() {
     renderKnowledgeSources();
   } catch (e) {
     if (e.status === 401) return;
-    state.knowledgeSources = [];
+    state.knowledgeSources = null;
     state.knowledgeTotal = 0;
     state.knowledgeTruncated = false;
     err.textContent = e.message;
@@ -2759,7 +2767,7 @@ function renderKnowledgeSources() {
   const term = $('knowledge-filter').value.trim().toLowerCase();
   const list = $('knowledge-sources-list');
   list.replaceChildren();
-  const shown = state.knowledgeSources.filter((item) => !term || item.source.toLowerCase().includes(term));
+  const shown = (state.knowledgeSources || []).filter((item) => !term || item.source.toLowerCase().includes(term));
   for (const item of shown) {
     const li = el('li', 'memory-item');
     li.append(el('p', 'source-path', item.source));
@@ -2782,7 +2790,8 @@ function renderKnowledgeSources() {
   $('knowledge-sources-count').textContent = count
     ? `共 ${count} 个${state.knowledgeTruncated ? '（仅显示前 2000 个）' : ''}` : '';
   $('knowledge-sources-empty').hidden = shown.length > 0 || !$('knowledge-sources-error').hidden;
-  $('knowledge-sources-empty').textContent = term ? '没有匹配的来源。' : '知识库里还没有来源。';
+  $('knowledge-sources-empty').textContent = !state.knowledgeSources ? '正在读取来源…'
+    : term ? '没有匹配的来源。' : '知识库里还没有来源。';
 }
 
 async function deleteKnowledgeSource(item) {

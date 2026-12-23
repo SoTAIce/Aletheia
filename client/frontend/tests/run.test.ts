@@ -24,6 +24,12 @@ describe('applyEvent', () => {
     expect(run.steps[0]).toMatchObject({ title: '第 1 步', state: 'fail' })
   })
 
+  it('shows the fixed step names in Chinese and keeps every other name', () => {
+    const run = newLiveRun('r1')
+    applyEvent(run, 'plan', { revision: 1, steps: ['Deliver the active goal in one agent loop.', 'a', 'constructor'], step_ids: ['1', '2', '3'] })
+    expect(run.steps.map((s) => s.title)).toEqual(['在一个循环里完成任务', 'a', 'constructor'])
+  })
+
   it('replans: keeps finished steps and notes the revision', () => {
     const run = newLiveRun('r1')
     applyEvent(run, 'plan', { revision: 1, steps: ['a', 'b'], step_ids: ['1', '2'] })

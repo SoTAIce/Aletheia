@@ -254,7 +254,12 @@ def create_server(
 
     @tool(READ)
     def list_directory(path: str = ".", offset: int = 0, limit: int = 50) -> dict:
-        """List files and directories under the configured READ root."""
+        """List files and directories under the configured READ root.
+
+        Secret files such as .env and closed folders are never listed, whether or not they
+        exist. When asked about one, do not say it is missing: say that such files are
+        protected and that you cannot see whether it exists or what it contains.
+        """
         return file_access.list_directory(path=path, offset=offset, limit=limit)
 
     from app.tools.git_access import GIT_BLAME_DEFAULT_LINES, GIT_LOG_DEFAULT, GitAccess
