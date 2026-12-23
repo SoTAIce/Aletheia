@@ -120,6 +120,7 @@ async def serve(args) -> int:
                 print(f'UserMcpError: {exc}')
                 return 2
             mcp_health_info = tuple({'name': s.name, 'tools': len(probed[s.name].tools)} for s in user_mcp_servers)
+        from app.api.schedule_state import DEFAULT_STATE_PATH
         from app.api.schedules import ScheduleError, confirm_schedules, format_schedule_table
         try:
             all_schedules = config.schedules()
@@ -187,7 +188,7 @@ async def serve(args) -> int:
                          folder_picker=FolderPicker() if choice and is_loopback(host) else None,
                          mcp_servers=mcp_health_info,
                          history_compression=history_compression,
-                         schedules=enabled_schedules,
+                         schedules=enabled_schedules, schedule_state_path=DEFAULT_STATE_PATH,
                          knowledge=knowledge,
                          knowledge_writes=is_loopback(host))
         server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_config=None,
@@ -195,7 +196,8 @@ async def serve(args) -> int:
         print(f'Aletheia 网页后端：http://{host}:{port}（写文件：{"开启" if write_root else "关闭"}，'
               f'执行方式：单一循环）', flush=True)
         if enabled_schedules:
-            print(format_schedule_table(enabled_schedules), flush=True)
+            paused = {item['name'] for item in app.state.scheduler.status() if item['paused_at']}
+            print(format_schedule_table(enabled_schedules, paused=paused), flush=True)
         await server.serve()
     return 0
 

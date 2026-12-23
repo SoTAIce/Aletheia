@@ -3,6 +3,7 @@
 Configuration is loaded from SCHEDULES_FILE (default schedules.toml) at startup, confirmed once
 per task fingerprint (persisted in data/schedules_confirmed.json), and run on an asyncio loop
 attached to the FastAPI lifespan. Goal text never appears in errors, logs or health responses.
+What each task did last, and the pause after repeated failures, is in schedule_state.py (D-139).
 """
 
 from __future__ import annotations
@@ -21,6 +22,9 @@ import tomllib
 from typing import Any
 
 from app.api.runs import ApiError
+from app.api.schedule_state import (
+    PAUSE_AFTER_FAILURES, ScheduleStates, notice_text, reason_text, write_json,
+)
 from app.config import PROJECT_ROOT
 
 logger = logging.getLogger(__name__)
@@ -34,6 +38,9 @@ DEFAULT_CATCH_UP_SECONDS = 12 * 3600
 DEFAULT_RETRY_SECONDS = 60.0
 DEFAULT_MAX_ATTEMPTS = 10
 MAX_SLEEP_SLICE_SECONDS = 60.0
+CLOSE_WAIT_SECONDS = 1.0
+# The archive answered for an earlier start of the same time: nothing ran, so it is no failure.
+_NOT_RUN = ('request_unfinished', 'request_conflict')
 
 DEFAULT_CONFIRM_PATH = PROJECT_ROOT / 'data' / 'schedules_confirmed.json'
 
@@ -250,7 +257,7 @@ def format_days(days: frozenset[int]) -> str:
     return '、'.join(_DAY_LABELS[d] for d in sorted(days))
 
 
-def format_schedule_table(schedules, *, now: datetime | None = None) -> str:
+def format_schedule_table(schedules, *, now: datetime | None = None, paused=()) -> str:
     """Chinese startup summary table for enabled schedules; never includes goal text."""
     enabled = [s for s in schedules if s.enabled]
     if not enabled:
@@ -258,7 +265,8 @@ def format_schedule_table(schedules, *, now: datetime | None = None) -> str:
     current = datetime.now() if now is None else now
     lines = [f'定时任务（已启用 {len(enabled)} 个）：']
     for s in enabled:
-        nxt = next_run(s, current).strftime('%Y-%m-%d %H:%M')
+        nxt = ('已暂停（连续失败），在网页的“定时任务”里恢复' if s.name in paused
+               else next_run(s, current).strftime('%Y-%m-%d %H:%M'))
         lines.append(
             f'  - {s.name}｜{s.at.strftime("%H:%M")}（{format_days(s.days)}）｜'
             f'下次：{nxt}｜上限：{s.max_tokens} tokens / {s.max_seconds:g}s'
@@ -279,10 +287,7 @@ def load_confirmed_fingerprints(confirm_path: str | Path | None = None) -> dict[
 
 
 def _save_confirmed_fingerprints(records: dict[str, str], confirm_path: Path) -> None:
-    confirm_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = confirm_path.with_name(confirm_path.name + '.tmp')
-    tmp.write_text(json.dumps(records, ensure_ascii=False, sort_keys=True, indent=2) + '\n', encoding='utf-8')
-    tmp.replace(confirm_path)
+    write_json(confirm_path, records)
 
 
 def _format_schedule_summary(schedule: Schedule) -> str:
@@ -354,6 +359,7 @@ class Scheduler:
         retry_seconds: float = DEFAULT_RETRY_SECONDS,
         max_attempts: int = DEFAULT_MAX_ATTEMPTS,
         catch_up_seconds: float = DEFAULT_CATCH_UP_SECONDS,
+        state_path: str | Path | None = None,
     ) -> None:
         self._runs = runs
         self._schedules = tuple(s for s in schedules if s.enabled)
@@ -364,9 +370,10 @@ class Scheduler:
         self._catch_up_seconds = float(catch_up_seconds)
         now = self._clock()
         self._next_at: dict[str, datetime] = {s.name: next_run(s, now) for s in self._schedules}
-        self._last_status: dict[str, str] = {s.name: 'never' for s in self._schedules}
+        self._states = ScheduleStates(self._schedules, state_path)
         self._loop_task: asyncio.Task | None = None
         self._bg_tasks: set[asyncio.Task] = set()
+        self._watching: set[asyncio.Task] = set()     # those whose run has started
         self._closing = False
 
     def start(self) -> None:
@@ -379,76 +386,118 @@ class Scheduler:
 
     def status(self) -> list[dict]:
         """Public status for /api/health; never contains goal text."""
-        return [
-            {
-                'name': s.name,
-                'next_run': self._next_at[s.name].isoformat(),
-                'last_status': self._last_status[s.name],
-            }
-            for s in self._schedules
-        ]
+        return [self._status(s.name) for s in self._schedules]
+
+    def _status(self, name: str) -> dict:
+        record = self._states.get(name)
+        return {
+            'name': name,
+            'next_run': None if record['paused_at'] else self._next_at[name].isoformat(),
+            'last_status': record['status'],
+            'last_planned_at': record['planned_at'],
+            'last_finished_at': record['finished_at'],
+            'last_reason': reason_text(record['reason']),
+            'last_notices': [notice_text(code) for code in record['notices']],
+            'failures': record['failures'],
+            'paused_at': record['paused_at'],
+        }
+
+    def resume(self, name: str) -> dict:
+        """Let a paused task run again from its next time on; KeyError for an unknown name (D-139)."""
+        if name not in self._next_at:
+            raise KeyError(name)
+        self._states.resume(name)
+        self._next_at[name] = next_run(next(s for s in self._schedules if s.name == name), self._clock())
+        return self._status(name)
 
     def _track_task(self, coro, *, name: str) -> asyncio.Task:
         task = asyncio.create_task(coro, name=name)
         self._bg_tasks.add(task)
         task.add_done_callback(self._bg_tasks.discard)
+        task.add_done_callback(self._watching.discard)
         return task
 
     def _dispatch(self, schedule: Schedule, planned_at: datetime) -> None:
+        if self._states.paused(schedule.name):
+            return
         self._track_task(
             self._submit_and_watch(schedule, planned_at),
             name=f'schedule-dispatch-{schedule.name}-{planned_at:%Y%m%d%H%M}',
         )
 
-    async def _submit_and_watch(self, schedule: Schedule, planned_at: datetime) -> None:
-        run = None
+    def _finish(self, schedule: Schedule, planned_at: datetime, status: str, reason: str | None = None,
+                notices=()) -> None:
+        if self._states.finish(schedule.name, planned_at, status, self._clock(), reason=reason, notices=notices):
+            logger.warning('Scheduled task %s paused after %d failures in a row',
+                           schedule.name, PAUSE_AFTER_FAILURES)
+
+    async def _submit(self, schedule: Schedule, planned_at: datetime):
+        """The started run, or None when it could not start (the reason is recorded)."""
         for attempt in range(1, self._max_attempts + 1):
             if self._closing:
-                return
+                return None
             try:
-                run, _created = self._runs.start_scheduled(schedule, planned_at)
-                break
+                return self._runs.start_scheduled(schedule, planned_at)[0]
             except ApiError as exc:
                 if exc.code == 'shutting_down':
-                    return
-                if exc.code in ('session_busy', 'too_many_runs'):
-                    if attempt < self._max_attempts:
-                        await self._sleep(self._retry_seconds)
-                        continue
-                    self._last_status[schedule.name] = 'skipped'
-                    logger.warning(
-                        'Scheduled task %s skipped for %s (%s)',
-                        schedule.name,
-                        planned_at.strftime('%Y-%m-%d %H:%M'),
-                        exc.code,
-                    )
-                    return
-                self._last_status[schedule.name] = 'failed'
+                    return None
+                busy = exc.code in ('session_busy', 'too_many_runs')
+                if busy and attempt < self._max_attempts:
+                    await self._sleep(self._retry_seconds)
+                    continue
+                self._finish(schedule, planned_at, 'skipped' if busy else 'failed', exc.code)
                 logger.warning(
-                    'Scheduled task %s rejected for %s (%s)',
+                    'Scheduled task %s %s for %s (%s)',
                     schedule.name,
+                    'skipped' if busy else 'rejected',
                     planned_at.strftime('%Y-%m-%d %H:%M'),
                     exc.code,
                 )
-                return
+                return None
+        return None
+
+    async def _submit_and_watch(self, schedule: Schedule, planned_at: datetime) -> None:
+        run = await self._submit(schedule, planned_at)
         if run is None:
             return
+        self._watching.add(asyncio.current_task())     # stop() leaves it alone: its ending is still to come
+        self._states.begin(schedule.name, planned_at)
         while run.finished_at is None:
             changed = run._changed
             if run.finished_at is not None:
                 break
             await changed.wait()
-        self._last_status[schedule.name] = (
-            run.status if run.status in ('completed', 'failed', 'cancelled') else 'failed'
-        )
+        self._finish(schedule, planned_at, *self._ending(run))
+
+    def _ending(self, run) -> tuple[str, str | None, list[str]]:
+        """(status, reason code, notice codes) of a finished run."""
+        event = run.events[-1] if run.events else {}
+        if run.status == 'completed':
+            usage = event.get('usage')
+            notes = usage.get('notices') if isinstance(usage, dict) else None
+            return 'completed', None, [n['code'] for n in notes or () if isinstance(n, dict) and 'code' in n]
+        if run.status == 'cancelled':
+            return ('interrupted', 'shutdown', []) if self._closing else ('cancelled', None, [])
+        if run.status == 'failed':
+            reason = event.get('failure_kind') or event.get('code')
+            return ('interrupted' if reason in _NOT_RUN else 'failed'), reason, []
+        return 'failed', run.status, []
+
+    def _catch_up(self, now: datetime) -> None:
+        """At startup: the last missed time of each task, unless its ending is already known."""
+        for s in self._schedules:
+            due = latest_due(s, now, window_seconds=self._catch_up_seconds)
+            record = self._states.get(s.name)
+            if record['status'] == 'running' and (due is None or record['planned_at'] != due.isoformat()):
+                # The backend stopped in the middle and the archive will not be asked again.
+                self._states.finish(s.name, datetime.fromisoformat(record['planned_at']), 'interrupted', now,
+                                    reason='request_unfinished')
+            if due is not None and not self._states.settled(s.name, due):
+                self._dispatch(s, due)
 
     async def _run_loop(self, initial_now: datetime) -> None:
         try:
-            for s in self._schedules:
-                due = latest_due(s, initial_now, window_seconds=self._catch_up_seconds)
-                if due is not None:
-                    self._dispatch(s, due)
-
+            self._catch_up(initial_now)
             while not self._closing:
                 now = self._clock()
                 for s in self._schedules:
@@ -465,10 +514,10 @@ class Scheduler:
         except asyncio.CancelledError:
             return
 
-    async def aclose(self) -> None:
-        """Stop the loop and pending retries; in-flight runs finish via RunManager.aclose."""
+    async def stop(self) -> None:
+        """Start nothing more; runs already going are still watched until aclose (D-139)."""
         self._closing = True
-        tasks = [t for t in self._bg_tasks if not t.done()]
+        tasks = [t for t in self._bg_tasks if not t.done() and t not in self._watching]
         if self._loop_task is not None and not self._loop_task.done():
             tasks.append(self._loop_task)
         for task in tasks:
@@ -476,4 +525,15 @@ class Scheduler:
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
         self._loop_task = None
+
+    async def aclose(self) -> None:
+        """Close after RunManager.aclose has ended the runs, so that their endings are recorded."""
+        await self.stop()
+        watching = [t for t in self._watching if not t.done()]
+        if watching:
+            _, pending = await asyncio.wait(watching, timeout=CLOSE_WAIT_SECONDS)
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
         self._bg_tasks.clear()
+        self._watching.clear()

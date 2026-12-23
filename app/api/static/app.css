@@ -385,7 +385,7 @@ kbd { font: 11.5px/1 var(--mono); padding: 3px 6px; border: 1px solid var(--rule
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: 56px minmax(0, 1fr); grid-template-areas: "top" "main"; }
   .narrow-only { display: inline-grid; }
   .topbar { gap: 10px; padding: 0 12px; }
-  .search, .topnav .status { display: none; }
+  .search, .topnav .status:not(.schedules-btn) { display: none; }
   /* Topbar buttons never wrap; when they do not fit, the nav scrolls sideways instead (F1, 2026-12-01). */
   .topnav { gap: 12px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .topnav::-webkit-scrollbar { display: none; }
@@ -573,6 +573,13 @@ kbd { font: 11.5px/1 var(--mono); padding: 3px 6px; border: 1px solid var(--rule
   background: var(--paper); color: var(--ink); font: inherit;
 }
 .suggestion-edit-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Scheduled tasks drawer (D-139). */
+.schedule-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 6px; overflow-wrap: anywhere; }
+.schedule-item .schedule-line { font-size: 13px; color: var(--ink-2); }
+.schedule-actions { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+.schedule-item .mini-btn { margin-left: 0; }
+.schedule-item .mini-btn:hover { color: var(--accent); }
 
 /* Knowledge base management drawer (D-110). */
 .knowledge-section { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--rule); }

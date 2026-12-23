@@ -44,7 +44,7 @@
         <span class="status"><span id="dot-write" class="dot"></span>写文件 <b id="status-write"></b></span>
         <span class="status"><span id="dot-memory" class="dot"></span>长期记忆 <b id="status-memory"></b></span>
         <span class="status"><span id="dot-compression" class="dot"></span>历史压缩 <b id="status-compression"></b></span>
-        <span id="status-schedules-wrap" class="status" hidden><span id="dot-schedules" class="dot on"></span>定时任务 <b id="status-schedules"></b></span>
+        <button id="toggle-schedules" class="link-btn status schedules-btn" type="button" hidden><span id="dot-schedules" class="dot on"></span>定时任务 <b id="status-schedules"></b></button>
         <button id="toggle-notify" class="link-btn" type="button" aria-pressed="false">通知</button>
         <button id="toggle-persona" class="link-btn" type="button" hidden>人设</button>
         <button id="toggle-commands" class="link-btn" type="button" hidden>命令</button>
@@ -218,6 +218,16 @@
       </form>
       <ul id="memory-list" class="memory-list"></ul>
       <p id="memory-empty" class="muted" hidden>还没有长期记忆。</p>
+    </aside>
+
+    <aside id="schedules" class="drawer" hidden>
+      <div class="drawer-head">
+        <h2 class="display-sm">定时任务</h2>
+        <button id="close-schedules" class="icon-btn" type="button" aria-label="关闭"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <p class="muted">连续失败 3 次会自动暂停。恢复后等下一个时间点再运行，不会马上运行。</p>
+      <p id="schedules-error" class="form-error" role="alert" hidden></p>
+      <ul id="schedules-list" class="memory-list"></ul>
     </aside>
 
     <aside id="knowledge" class="drawer" hidden>

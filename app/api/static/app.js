@@ -117,6 +117,7 @@ const state = {token: '', session: null, sessions: [], turns: [], waiting: null,
                instructionsOn: false, instructions: null,            // D-096: project instructions
                personasOn: false, persona: null, personaList: [],   // docs/persona_plan.md
                commands: [], menuIndex: 0,                           // docs/personal_commands_plan.md
+               schedules: [],                                       // D-139: scheduled tasks and how they ended
                knowledgeOn: false, knowledgeWrites: false,          // D-110: knowledge management
                knowledgeSources: [], knowledgeTruncated: false, knowledgeTotal: 0,
                knowledgePreview: null, knowledgePoll: null};
@@ -522,12 +523,8 @@ async function refreshHealth() {
   $('dot-compression').className = 'dot' + (compression === 'on' ? ' on' : (compression === 'unavailable' ? ' warn' : ''));
   $('status-runs').textContent = String(health.active_runs);
   $('dot-runs').className = 'dot' + (health.active_runs ? ' busy' : '');
-  const schedules = Array.isArray(health.schedules) ? health.schedules : [];
-  const schedulesWrap = $('status-schedules-wrap');
-  if (schedulesWrap) {
-    schedulesWrap.hidden = schedules.length === 0;
-    $('status-schedules').textContent = `${schedules.length} 个`;
-  }
+  state.schedules = Array.isArray(health.schedules) ? health.schedules : [];
+  renderSchedules();
   $('toggle-memory').hidden = !health.longterm_memory;
   state.longtermMemory = Boolean(health.longterm_memory);
   state.knowledgeOn = Boolean(health.knowledge);
@@ -2309,6 +2306,8 @@ function finish(runId) {
 
 function closePanels() {
   $('sessions').classList.remove('open');
+  $('schedules').hidden = true;
+  $('toggle-schedules').classList.remove('on');
   $('memory').hidden = true;
   $('toggle-memory').classList.remove('on');
   $('knowledge').hidden = true;
@@ -2586,6 +2585,92 @@ $('memory-form').addEventListener('submit', async (event) => {
     await loadMemories();
   } catch (e) { toast(e.message); }
 });
+
+// ---- scheduled tasks (D-139) -----------------------------------------------------------
+
+const SCHEDULE_STATUS = {never: ['还没跑过', ''], running: ['运行中', 'run'], completed: ['完成', 'done'],
+                         failed: ['失败', 'fail'], skipped: ['跳过', 'ask'], cancelled: ['已取消', ''],
+                         interrupted: ['中断', 'ask']};
+
+function renderSchedules() {
+  const items = state.schedules;
+  const paused = items.filter((item) => item.paused_at).length;
+  const failed = items.filter((item) => !item.paused_at && item.last_status === 'failed').length;
+  $('toggle-schedules').hidden = items.length === 0;
+  $('status-schedules').textContent = `${items.length} 个` + (failed ? `，${failed} 个失败` : '')
+    + (paused ? `，${paused} 个已暂停` : '');
+  $('dot-schedules').className = 'dot ' + (failed || paused ? 'warn' : 'on');
+  if ($('schedules').hidden) return;
+  const list = $('schedules-list');
+  list.replaceChildren();
+  for (const item of items) list.append(scheduleRow(item));
+}
+
+function scheduleRow(item) {
+  const [label, tone] = SCHEDULE_STATUS[item.last_status] || [item.last_status, ''];
+  const row = el('li', 'memory-item schedule-item');
+  const head = el('div', 'schedule-head');
+  head.append(el('b', '', item.name), el('span', 'tag' + (tone ? ' ' + tone : ''), label));
+  if (item.paused_at) head.append(el('span', 'tag ask', '已暂停'));
+  row.append(head);
+  if (item.last_planned_at) row.append(el('p', 'schedule-line', `上次：${timeText(item.last_planned_at)}`));
+  row.append(el('p', 'schedule-line', item.paused_at ? `下次：不会运行（${timeText(item.paused_at)} 起暂停）`
+    : `下次：${timeText(item.next_run)}`));
+  if (item.failures) row.append(el('p', 'schedule-line', `连续失败：${item.failures} 次`));
+  if (item.last_reason) row.append(el('p', 'schedule-line', `原因：${item.last_reason}`));
+  for (const text of item.last_notices || []) row.append(el('p', 'schedule-line', text));
+  const actions = el('div', 'schedule-actions');
+  if (item.last_planned_at) {
+    const open = el('button', 'mini-btn', '打开会话');
+    open.type = 'button';
+    open.addEventListener('click', () => openSession(`schedule-${item.name}`).catch((e) => toast(e.message)));
+    actions.append(open);
+  }
+  if (item.paused_at) {
+    const resume = el('button', 'ghost-btn', '恢复');
+    resume.type = 'button';
+    resume.addEventListener('click', () => resumeSchedule(item.name, resume));
+    actions.append(resume);
+  }
+  if (actions.childElementCount) row.append(actions);
+  return row;
+}
+
+function schedulesError(message) {
+  $('schedules-error').textContent = message || '';
+  $('schedules-error').hidden = !message;
+}
+
+async function resumeSchedule(name, button) {
+  schedulesError('');
+  button.disabled = true;
+  try {
+    await api(`/api/schedules/${encodeURIComponent(name)}/resume`, {method: 'POST'});
+    await refreshHealth();
+  } catch (e) {
+    button.disabled = false;
+    schedulesError(e.message);
+  }
+}
+
+async function openSchedulesPanel() {
+  const opening = $('schedules').hidden;
+  closePanels();
+  if (!opening) return;
+  $('schedules').hidden = false;
+  $('toggle-schedules').classList.add('on');
+  if (narrow()) $('scrim').hidden = false;
+  schedulesError('');
+  renderSchedules();
+  try {
+    await refreshHealth();
+  } catch (e) {
+    schedulesError(e.message);
+  }
+}
+
+$('toggle-schedules').addEventListener('click', openSchedulesPanel);
+$('close-schedules').addEventListener('click', closePanels);
 
 // ---- knowledge base management (D-110) ------------------------------------------------
 
@@ -2925,6 +3010,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     document.title = BASE_TITLE;
     closeActiveNotice();
+    // Scheduled tasks end while nobody is looking (D-139).
+    if (!$('app').hidden && state.schedules.length) refreshHealth().catch(() => {});
   }
 });
 

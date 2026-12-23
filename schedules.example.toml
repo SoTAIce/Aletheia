@@ -9,6 +9,8 @@
 # - 启用定时任务需要开启对话归档（CONVERSATION_STORAGE_DIR），以防止重启后同一时间点重复运行。
 # - 首次启用或修改任务内容后，启动网页后端时会在终端逐项列出并要求输入 y 确认
 #   （或加 --confirm-schedules）；确认记录保存在 data/schedules_confirmed.json。
+# - 每个任务上次的结果保存在 data/schedules_state.json；连续失败 3 次后自动暂停，到点不再运行，
+#   在网页顶栏的“定时任务”里点“恢复”，或者改了任务内容后重启，才会接着跑。
 # - 最多配置 20 个 [[schedule]]，name 只能含字母、数字、-、_，长度 1～40 且不能重复。
 # - days 支持 "daily"、"weekdays" 或星期列表（["mon","tue","wed","thu","fri","sat","sun"] 的子集）。
 

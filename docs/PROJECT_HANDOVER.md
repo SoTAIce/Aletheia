@@ -98,6 +98,7 @@ D-088 个性化人设（[方案](persona_plan.md)，第一步，含默认选项�
 - 个人命令（D-090，[方案](personal_commands_plan.md)）：每个人设一套任务模板，`/review app/api` 这样运行。命令文件在人设目录下的 `commands/<人设编号>/`，第一次用时复制六个预置命令（`app/services/command_presets/`）。对话里记用户输入的那一行，拼好的模板作为约束跟在人设指令后面；命令可以固定执行模式，`write = false` 强制只读，`write = true` 在只读时不开始，命令从不打开写入。命令行 `/commands`，网页输入 `/` 补全、顶栏“命令”面板。
 - 网页计量和阻塞过期（D-101，[方案](scheduled_tasks_plan.md)）：网页每次运行一个计量器（选模式那次调用也计入），可设 `WEB_RUN_MAX_TOKENS`、`WEB_RUN_MAX_SECONDS`；阻塞任务 `BLOCKED_TASK_TTL_SECONDS`（默认 24 小时）后过期。
 - 定时任务（D-102，同一方案）：`schedules.toml` 写只读任务（时间、星期、目标、必填令牌上限），网页后端开着时到点跑，结果进 `schedule-<name>` 会话；启动时按指纹确认，重启后同一时间点不重跑，只补 12 小时内最近一次。没有用真实模型验证。
+- 定时任务的结果（D-139，[方案](schedule_status_plan.md)）：存进 `data/schedules_state.json`，重启不丢；连续失败 3 次自动暂停，在网页顶栏的“定时任务”面板里看原因、点“恢复”。没有用真实模型验证。
 - 评测对比（D-116，[方案](bench_compare_plan.md)）：离线脚本 `python -m bench.compare A.json B.json` 按题配对比较两份评测报告，给平均差和重抽样区间、置换检验、逐题胜负和要多少题的粗估；主结论只计智能体，划分不同就报错，有留出集时提醒。只读报告，不调用模型，不加依赖，`bench/run_bench.py` 不改。
 - 提示注入的宿主侧防护（D-118，[方案](injection_taint_plan.md)）：任务第一次成功读到外部内容（联网搜索、知识库、附件、用户 MCP 工具）后打上标记，之后会把参数发到本机以外的调用（搜索查询、用户 MCP 工具、`external` 工具）先问用户，没人可问时拒绝并把原因交回模型；写入默认不问（`AGENT_TAINT_ASK_WRITES`）。规则文件显式规则优先，卡片有单独的“本任务都允许对外发送”，`AGENT_TAINT_GATE=false` 关闭。系统提示不改。2026-12-11 已用真实模型在命令行和网页验证。
 - 任务上下文回声（D-119，[方案](context_echo_plan.md)）：模型把宿主发的任务上下文 JSON 原样当最终答案交回时，当作空回复：专门提醒，和空回复共用最多 2 次，再回声就失败，不再判为完成；总是检查，用量 `answer_envelope.echo` 只在发生过时出现。系统提示不改。

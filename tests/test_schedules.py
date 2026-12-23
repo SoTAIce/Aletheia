@@ -483,7 +483,7 @@ async def test_scheduler_catch_up_within_12h_and_skip_older(tmp_path):
     class _StubRuns:
         def start_scheduled(self, schedule, planned_at):
             dispatched.append((schedule.name, planned_at))
-            run = SimpleNamespace(status='completed', finished_at=1.0, _changed=asyncio.Event())
+            run = SimpleNamespace(status='completed', events=[], finished_at=1.0, _changed=asyncio.Event())
             return run, True
 
     gate = asyncio.Event()
@@ -517,7 +517,7 @@ async def test_scheduler_wakeup_after_sleep_skips_too_old_and_runs_within_window
     class _StubRuns:
         def start_scheduled(self, schedule, planned_at):
             dispatched.append(planned_at)
-            return SimpleNamespace(status='completed', finished_at=1.0, _changed=asyncio.Event()), True
+            return SimpleNamespace(status='completed', events=[], finished_at=1.0, _changed=asyncio.Event()), True
 
     sleep_calls = 0
     done_event = asyncio.Event()
@@ -643,6 +643,12 @@ async def test_health_with_and_without_schedules_never_leaks_goal(tmp_path):
                     'name': 'morning',
                     'next_run': datetime(2026, 11, 27, 9, 0).isoformat(),
                     'last_status': 'never',
+                    'last_planned_at': None,
+                    'last_finished_at': None,
+                    'last_reason': None,
+                    'last_notices': [],
+                    'failures': 0,
+                    'paused_at': None,
                 }]
         # After lifespan exits, scheduler is closed.
         assert app_sched.state.scheduler._loop_task is None

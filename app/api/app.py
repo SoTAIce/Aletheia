@@ -193,7 +193,7 @@ def create_app(service, *, user_id: str, access_token: str = '', memory=None, wr
                approval_tools: frozenset[str] = frozenset(), approval_wait_seconds: float = 300.0,
                max_run_tokens: int | None = None, max_run_seconds: float | None = None,
                folder_picker=None, mcp_servers=(), history_compression: str = 'off',
-               schedules=(), schedule_clock=None,
+               schedules=(), schedule_clock=None, schedule_state_path=None,
                knowledge=None, knowledge_writes: bool = False) -> FastAPI:
     """An empty access_token disables authentication; the launcher only allows that on loopback."""
     options = {} if clock is None else {'clock': clock}
@@ -206,7 +206,7 @@ def create_app(service, *, user_id: str, access_token: str = '', memory=None, wr
     if enabled_schedules:
         from app.api.schedules import Scheduler
         sched_opts = {} if schedule_clock is None else {'clock': schedule_clock}
-        scheduler = Scheduler(runs, enabled_schedules, **sched_opts)
+        scheduler = Scheduler(runs, enabled_schedules, state_path=schedule_state_path, **sched_opts)
     knowledge_task: asyncio.Task | None = None
 
     @asynccontextmanager
@@ -215,7 +215,7 @@ def create_app(service, *, user_id: str, access_token: str = '', memory=None, wr
             scheduler.start()
         yield
         if scheduler is not None:
-            await scheduler.aclose()
+            await scheduler.stop()
         if knowledge is not None:
             knowledge.cancel()
         if knowledge_task is not None and not knowledge_task.done():
@@ -226,6 +226,8 @@ def create_app(service, *, user_id: str, access_token: str = '', memory=None, wr
                 with suppress(asyncio.CancelledError):
                     await knowledge_task
         await runs.aclose(shutdown_timeout_seconds)
+        if scheduler is not None:
+            await scheduler.aclose()        # after the runs, so that their endings are recorded (D-139)
 
     app = FastAPI(title='Aletheia', lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.runs = runs
@@ -405,6 +407,16 @@ def create_app(service, *, user_id: str, access_token: str = '', memory=None, wr
                 'mcp_servers': [{'name': item['name'], 'tools': item['tools']} for item in mcp_servers],
                 'history_compression': history_compression,
                 'schedules': scheduler.status() if scheduler is not None else []}
+
+    @app.post('/api/schedules/{name}/resume', dependencies=guarded)
+    async def schedule_resume(name: str):
+        """Let a scheduled task paused after repeated failures run again at its next time (D-139)."""
+        try:
+            if scheduler is None:
+                raise KeyError(name)
+            return scheduler.resume(name)
+        except KeyError:
+            raise ApiError(404, 'schedule_not_found', '找不到这个定时任务。') from None
 
     @app.get('/api/sessions', dependencies=guarded)
     async def sessions(limit: int = 50):
