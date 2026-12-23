@@ -2218,6 +2218,17 @@
         "member-reports-001"
       ],
       "evidence": "Implemented by Claude 2026-12-23 (plan section 7 approved as recommended). main 6b56826, pushed. 3287 passed 32 skipped (3 new, all fail on the old code); 9 deliberate mutations: 8 caught at first, all after a test was strengthened; live model: the .env question 3 of 3 good, team parse_duration with the new prompt 0 of 3 correct (withdrawn), D-135 confirmed with a direct provider; GitHub run 51293097345 green. Not verified: D-136 in a live run, the desktop client window. Open: team mode without a sandbox often delivers wrong programs (1 of 5 correct on this task)."
+    },
+    {
+      "id": "team-unrun-code-001",
+      "name": "Say when a team wrote code that nobody ran",
+      "description": "D-144, docs/team_unrun_code_plan.md: when a team wrote a code file and no run passed after the last such write, the answer carries the note code_not_run; with the team mode, writes on and no sandbox, the web page and the desktop client say it next to the input and the command line on stderr; the options list has sandbox_available. Nothing sent to the model changed.",
+      "status": "done",
+      "dependencies": [
+        "live-findings-001",
+        "answer-flags-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-23 (plan section 7 approved as recommended). main 800ec31, pushed. 3307 passed 32 skipped; 15 deliberate mutations: 14 caught at first, all after one test was added; page checked in a browser; team_delivery.json rewritten offline, responses unchanged; live comparison: single mode without a sandbox 3 of 5 correct (87,706 tokens), so the hint does not recommend it; GitHub run 51326207776 green. Not verified: the note in a live team run, the desktop client window. Does not make the code more often correct."
     }
   ],
   "cleanup_2026_11_04": {
