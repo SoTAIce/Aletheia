@@ -2205,6 +2205,19 @@
         "knowledge-refresh-001"
       ],
       "evidence": "Implemented by Claude 2026-12-22 (plan section 7 approved as recommended). main 1a87cbf, pushed. 3284 passed 32 skipped (16 new, 11 fail on the old code); 22 deliberate mutations: 21 caught at first, all after one test was added; event loop stall per task 2.3 s before, about 0.02 s after the first; checked on a real Milvus paused, stopped and started again; GitHub run 51273879929 green. Not verified with a live model or in the web interface; a Milvus that is still starting was only tested with a fake server."
+    },
+    {
+      "id": "live-findings-001",
+      "name": "Live verification of recent changes and the fixes it led to",
+      "description": "D-143, docs/live_verification_plan.md and docs/live_findings_plan.md: the list_directory description says secret files and closed folders are never listed, so the model calls them protected instead of missing; the knowledge panel tells 'not read yet' from 'no sources'; the web page and desktop client show step names in Chinese. A team prompt asking members for conclusions instead of full text was tried and withdrawn.",
+      "status": "done",
+      "dependencies": [
+        "protected-alias-001",
+        "knowledge-refresh-001",
+        "service-deadlines-001",
+        "member-reports-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-23 (plan section 7 approved as recommended). main 6b56826, pushed. 3287 passed 32 skipped (3 new, all fail on the old code); 9 deliberate mutations: 8 caught at first, all after a test was strengthened; live model: the .env question 3 of 3 good, team parse_duration with the new prompt 0 of 3 correct (withdrawn), D-135 confirmed with a direct provider; GitHub run 51293097345 green. Not verified: D-136 in a live run, the desktop client window. Open: team mode without a sandbox often delivers wrong programs (1 of 5 correct on this task)."
     }
   ],
   "cleanup_2026_11_04": {
