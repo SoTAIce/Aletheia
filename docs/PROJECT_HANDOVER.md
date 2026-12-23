@@ -111,6 +111,7 @@ D-088 个性化人设（[方案](persona_plan.md)，第一步，含默认选项�
 - 回答的标志从 `answered_by` 读（D-136，[方案](answer_flags_plan.md)）：它是写出最终回答的循环，外层执行器只传出它，不逐个转发标志；成员没做完时，汇报里有宿主写的 `note`。
 - 程序输出太长时留开头和结尾、省略中间（D-137，[方案](sandbox_output_plan.md)）：`app/tools/sandbox/output.py`；数据分析的包装脚本里有同样的一份，要一起改。
 - 覆盖已有文件前，这个循环必须看过它现在的全文（D-138，[方案](overwrite_guard_plan.md)）：记录在文件工具进程里（`app/tools/filesystem/read_record.py`），循环编号由宿主放在 `_meta` 里附带过去。
+- 成员汇报太长时留开头和结尾、写明省略了多少（D-140，[方案](member_report_plan.md)）：团队最多 4000 个字符，调研 3000；窗口快满时较早的汇报由 `model_view.shorten_output` 再缩短。用户拿到的最终答案不受影响。
 - 持续集成和录制回放（D-129，[方案](ci_replay_plan.md)）：`.github/workflows/ci.yml` 在干净的 Windows 上跑 `init.ps1` 和客户端检查；`tests/test_replay.py` 用 `tests/fixtures/replay/` 里录下的模型响应离线重放整个任务。对照失败时的处理办法在 `bench/README.md` 的“录制回放”一节。
 - 服务商适配（D-128，[方案](provider_adapter_plan.md)）：循环请求不再带 JSON 模式，只有路由选择要 JSON；格式修正（工具参数提醒、拆外壳、外壳提醒）收在 `app/agent/answer_repairs.py`，按档案 `answer_repairs` / `AGENT_ANSWER_REPAIRS` 开关，默认关，关掉时 JSON 回答照收并标记；评测报告写 `providers`，`bench/README.md` 有直连基线的跑法。
 - 收尾管道和统一提示（D-127，[方案](finish_pipeline_plan.md)）：单循环的收尾检查移到 `app/agent/loop_finish.py`，按原顺序排成管道，行为由 `tests/test_finish_pipeline.py` 的 57 个对照钉住；完成门控第二次拒绝归为 `rejected`；回答提示的中文收在 `app/agent/notices.py`，随 `usage.notices` 下发，命令行、网页、桌面端只显示。加一种提示：收尾检查设标志，`notices.py` 加两行。

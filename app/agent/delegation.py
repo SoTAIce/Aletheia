@@ -18,6 +18,7 @@ from app.agent.step_runner import StepRunError
 from app.agent.team.diagnostics import failure_details, failure_types
 from app.agent.team.models import has_passing_run_after_last_write
 from app.agent.tool_effects import effect_of, effect_of_name, has_side_effect
+from app.tools.sandbox.output import shorten
 from app.tools.tool_registry import ToolRegistry
 
 RUNNER_ID = 'agent_team'
@@ -37,7 +38,8 @@ class DelegationOptions:
     max_lead_turns: int = 16
     worker_tool_rounds: int = 12
     worker_tool_calls: int = 24
-    report_chars: int = 1500
+    # What a reader sees of a longer report: its start, a host line, its end (D-140).
+    report_chars: int = 4000
     # The team's task deadline (LoopRun enforces it) and each member's own limit inside it (stage 5b).
     timeout_seconds: float = 180
     member_timeout_seconds: float = 120
@@ -113,6 +115,12 @@ def _evidence(seen):
             last_run = {'tool': result.tool_name, 'summary': result.content.splitlines()[0][:200]
                         if result.content else ''}
     return written, last_run
+
+
+def _shown_report(text, limit):
+    """What the lead, the main loop or a reviewer sees of a member's report (D-140). Members put
+    findings and caveats last, so a long report keeps both ends and says how much is missing."""
+    return shorten(text, limit, ' by the host: the report was too long')
 
 
 def _note_incomplete(report, runner):
@@ -330,7 +338,7 @@ class DelegatingLoopRunner:
                 report['unavailable_tool'] = entry['unavailable_tool'] = message[len(_UNAVAILABLE):]
                 report['note'] = 'the worker called a tool it was not granted; grant it or tell the next worker not to use it'
         else:
-            report = {'member': name, 'status': 'succeeded', 'result': output.content[:o.report_chars]}
+            report = {'member': name, 'status': 'succeeded', 'result': _shown_report(output.content, o.report_chars)}
             entry['status'] = 'succeeded'
             for call, result in zip(output.tool_calls, output.tool_results):
                 run.calls.append(replace(call, call_id=f'{name}/{call.call_id}'))
@@ -370,7 +378,7 @@ class DelegatingLoopRunner:
         if problem:
             return HostToolResult('HOST: ' + problem)
         if role == 'reviewer' and run.last_success is not None:
-            task += '\nLatest worker report:\n' + run.last_success[:self.options.report_chars]
+            task += '\nLatest worker report:\n' + _shown_report(run.last_success, self.options.report_chars)
         report = await self._delegate(run, context, task, tools, role)
         accepted = await gate.check(self._state(run))
         # Read-only assignments need the lead to format the user's final answer.
@@ -558,7 +566,7 @@ class ExploreDelegation:
                                                    if isinstance(exc, StepRunError) else type(exc).__name__))
             report['note'] = 'the member ended without a conclusion; continue the work yourself'
         else:
-            report.update(status='succeeded', result=output.content[:o.report_chars])
+            report.update(status='succeeded', result=_shown_report(output.content, o.report_chars))
             _note_incomplete(report, runner)
         finally:
             self.format_repair_count += runner.format_repair_count

@@ -12,6 +12,7 @@ from dataclasses import replace
 
 from app.agent.loop_stall import pinned_outputs
 from app.agent.step_models import AssistantMessage, ToolMessage
+from app.tools.sandbox.output import shorten
 
 VIEW_COMPACT_SHARE = 0.6
 KEEP_RECENT_OUTPUTS = 6
@@ -44,7 +45,14 @@ def shorten_output(message, chars=OLD_OUTPUT_CHARS):
         payload = json.loads(message.content)
     except ValueError:
         return message
-    content = payload.get('content') if isinstance(payload, dict) else None
+    if not isinstance(payload, dict):
+        return message
+    report = payload.get('result')
+    if 'member' in payload and isinstance(report, str) and len(report) > 2 * chars:
+        # A member's report (delegation.py) has no content field; findings are often at its end (D-140).
+        payload['result'] = shorten(report, 2 * chars, ' by the host: older report shortened')
+        return replace(message, content=json.dumps(payload, ensure_ascii=False))
+    content = payload.get('content')
     if not isinstance(content, str) or len(content) <= 2 * chars:
         return message
     payload['content'] = content[:chars] + f'\n[host: older output shortened, {len(content)} chars in total]'
