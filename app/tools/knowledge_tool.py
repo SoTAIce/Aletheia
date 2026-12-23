@@ -13,6 +13,7 @@ from loguru import logger
 
 from app.config import config
 from app.schemas.rag import Citation, QueryRewriteResult, RagTrace
+from app.services import knowledge_version
 from app.services.keyword_retriever import InMemoryBM25Retriever
 from app.services.local_cross_encoder_reranker_provider import (
     LocalCrossEncoderRerankerProvider,
@@ -42,6 +43,7 @@ _reranker_lock = threading.Lock()
 _keyword_build_lock = threading.Lock()
 _keyword_state_lock = threading.Lock()
 _keyword_version = 0
+_keyword_built_for: tuple | None = None     # knowledge_version.current() from before the index was read
 
 
 def get_query_rewrite_service() -> QueryRewriteService:
@@ -65,22 +67,25 @@ def get_keyword_retriever() -> InMemoryBM25Retriever | None:
 
     Blocks while the index is built: call it in a thread. An index dropped while it was being
     built serves the search that asked for it but is not kept, since its snapshot is outdated.
+    An index from before another process's write is built again (D-141).
     """
-    global _keyword_retriever
+    global _keyword_retriever, _keyword_built_for
     if config.rag_retrieval_mode == "dense":
         return None
     with _keyword_state_lock:
-        if _keyword_retriever is not None:
+        if _keyword_retriever is not None and _keyword_built_for == knowledge_version.current():
             return _keyword_retriever
     with _keyword_build_lock:
         with _keyword_state_lock:
-            if _keyword_retriever is not None:
+            # Taken before the read: a write during the read leaves the index marked as outdated.
+            built_for = knowledge_version.current()
+            if _keyword_retriever is not None and _keyword_built_for == built_for:
                 return _keyword_retriever
             version = _keyword_version
         retriever = InMemoryBM25Retriever(vector_store_manager.list_documents())
         with _keyword_state_lock:
             if version == _keyword_version:
-                _keyword_retriever = retriever
+                _keyword_retriever, _keyword_built_for = retriever, built_for
         return retriever
 
 

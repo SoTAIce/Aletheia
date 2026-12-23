@@ -3,10 +3,12 @@
 import os
 from pathlib import Path
 import re
+import secrets
 
 import pytest
 
 from app.config import config
+from app.services import knowledge_version
 
 
 @pytest.fixture(autouse=True)
@@ -17,6 +19,13 @@ def _no_default_conversation_archive(monkeypatch):
     monkeypatch.setattr(config, 'model_profiles_file', '')
     # Personas are on by default (data/personas); tests that need them pass a directory.
     monkeypatch.setattr(config, 'personas_dir', '')
+
+
+@pytest.fixture(autouse=True)
+def _no_default_knowledge_version(monkeypatch, tmp_path_factory):
+    # Knowledge writes touch data/knowledge_version (D-141); every test gets its own absent file.
+    monkeypatch.setattr(knowledge_version, 'PATH',
+                        tmp_path_factory.getbasetemp() / f'knowledge_version-{secrets.token_hex(8)}')
 
 
 _ENVIRONMENT_AT_START = pytest.StashKey[frozenset[str]]()

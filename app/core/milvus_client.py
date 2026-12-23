@@ -205,13 +205,9 @@ class MilvusClientManager:
             self._close()
 
     def _close(self) -> None:
-        if self._collection is not None:
-            try:
-                self._collection.release()
-            except Exception:
-                logger.exception("Failed to release Milvus collection")
-            finally:
-                self._collection = None
+        # Only this process's connection. Releasing would unload the collection on the server, and
+        # every search of a web backend that is still running would fail (D-141).
+        self._collection = None
         try:
             if connections.has_connection("default"):
                 connections.disconnect("default")

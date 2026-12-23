@@ -363,6 +363,8 @@ class KnowledgeBuilder:
                     count = self._index_service.index_single_file(path)
                 except Exception as exc:
                     stages.append(getattr(exc, 'stage', None))
+                    # New chunks may be in although removing the old ones failed (D-141).
+                    mutated = mutated or stages[-1] != 'read'
                     reason = _failure(exc)
                     logger.warning('Knowledge build file failed: {}', type(exc).__name__)
                     with self._lock:

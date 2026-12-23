@@ -187,6 +187,8 @@ def run(args, service=None, out=print) -> int:
     finally:
         service.close()
     out(f'建库：{len(files)} 个文件，成功 {done} 个（共 {chunks} 块），失败 {failed} 个。')
+    if getattr(service._store_manager, 'change_unannounced', False):
+        out('没能通知正在运行的网页后端，要让它搜到新内容，请重启它。')
     if stopped:
         out(f'前 {failed} 个文件都失败了，已停止，剩下 {len(files) - failed} 个没有处理。'
             + _stop_hint(stages))

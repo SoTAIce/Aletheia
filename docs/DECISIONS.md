@@ -1314,6 +1314,7 @@
 - 被否方案：局域网地址也能建库；定时或监视目录自动重建；删除或重建整个集合；按价格估算费用（不知道实时单价，只显示块数和字数）。
 - 来源：用户 2026-12-01“写网页端知识库管理方案”，第 8 节七条“按推荐定”。由 Gemini（Antigravity 命令行，`gemini-4-neon-medium`）实施，Claude 核对改了三处（见方案第 9 节），并用内置浏览器在 Milvus 没开时检查了面板和预演。
 - 记录：[方案](knowledge_web_plan.md)；代码在 `app/services/knowledge_builder.py`、`app/api/app.py`、`app/api/static/`；测试在 `tests/test_knowledge_web.py`。
+- 后续：命令行建库后，运行中的网页后端也会重建关键词索引，见 D-141。
 
 ## D-111 2026-12-01 更多文档格式：PDF、Word、网页进知识库和附件，加依赖 pypdf
 
@@ -1789,3 +1790,22 @@
 - 录制：`team_delivery.json` 有意改了 4 份汇报的文字，用 `REPLAY_UPDATE=1` 离线重写，录下的回答没有动。
 - 来源：用户 2026-12-22 对方案第 7 节四项“按推荐定”。由 Claude 实施。
 - 记录：[方案](member_report_plan.md) 第 8 节；测试 `tests/test_member_reports.py`。没有调用真实模型。
+
+## D-141 2026-12-22 命令行建库后网页后端不用重启
+
+- 起因：网页后端开着时用命令行建库，关键词索引一直是旧的；更严重的是，命令行结束时 `MilvusClientManager._close()` 会卸载集合，网页端之后每次知识库检索都报错，只读的 `--prune` 预演也会这样。详见 [方案](knowledge_refresh_plan.md)。
+- 决策：
+  - 关闭连接时只断开自己的连接，不再 `release()` 集合。按配置重建集合的那条路径仍先卸载再删除。
+  - `VectorStoreManager` 每次写入或删除后（失败也算）往 `data/knowledge_version` 写一个新的随机值；`get_keyword_retriever()` 每次先比对，变了就重建。
+  - 离最后一次写入不到 10 秒建的索引，过后再重建一次，防止 Milvus 读到稍旧的数据。
+  - 标记写不进去不算建库失败，命令行提示重启网页后端；网页自己建库时原来的 `invalidate_keyword_index` 保留。
+  - 网页建库的文件只要不是在读取阶段失败，就丢弃旧索引，因为新块可能已经写进去。
+- 被否方案：命令行发请求通知后端（要知道端口和令牌）；每次检索向 Milvus 查变化（条数不可靠，比对编号要扫全库）；定时重建；改用 Milvus 自带的关键词检索；比对标记的修改时间（两次很快的写入会相同，测试里真的遇到了）。
+- 约束：
+  - 新的知识库写入方法要放进 `_changing()` 里；
+  - 建索引前先取标记再读 Milvus，顺序不能反；
+  - 只有全局的 `vector_store_manager` 会写标记，测试由 `tests/conftest.py` 把标记指到临时目录；
+  - 从另一个检出目录或另一台电脑建库，网页后端仍不知道，要重启或在网页上建一次库；
+  - 命令行跑完后集合留在 Milvus 内存里。
+- 来源：用户 2026-12-22 对方案第 7 节四项“按推荐定”。由 Claude 实施。
+- 记录：[方案](knowledge_refresh_plan.md) 第 8 节；测试 `tests/test_knowledge_refresh.py`。在真实 Milvus 的临时集合上用两个进程验证过，嵌入用的是假向量，没有调用付费接口。

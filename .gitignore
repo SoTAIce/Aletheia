@@ -68,6 +68,8 @@ data/mcp_confirmed.json
 data/instructions_confirmed.json
 data/schedules_confirmed.json
 data/schedules_state.json
+# Changes with every knowledge base write (D-141)
+data/knowledge_version
 
 # Handoff branch worktree (session-handoff.md, progress.md, feature_list.json; see AGENTS.md)
 .handoff/
