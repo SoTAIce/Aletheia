@@ -2183,6 +2183,28 @@
         "answer-flags-001"
       ],
       "evidence": "Implemented by Claude 2026-12-22 (plan section 7 approved as recommended). main beb96bf, pushed. 3247 passed 32 skipped (13 new, 9 fail on the old code, the other 4 check unchanged behaviour); 12 of 12 deliberate mutations caught; team_delivery.json rewritten offline, responses unchanged; GitHub run 51240432416 green. Not verified with a live model."
+    },
+    {
+      "id": "knowledge-refresh-001",
+      "name": "A running web backend sees what the knowledge command wrote",
+      "description": "D-141, docs/knowledge_refresh_plan.md: every write or delete in the knowledge base puts a new random value in data/knowledge_version, and searches compare it before using the keyword index and rebuild when it changed (once more if the index was built within 10 seconds of the last write). Closing a Milvus connection no longer unloads the collection, which used to break every later search of a running web backend.",
+      "status": "done",
+      "dependencies": [
+        "kb-index-cli-003",
+        "knowledge-web-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-22 (plan section 7 approved as recommended). main 7449cd5, pushed. 3268 passed 32 skipped (21 new, 15 fail on the old code); 22 deliberate mutations: 20 caught at first, one after a test was strengthened, the other was a redundant check, removed; checked on a real Milvus with a temporary collection, two processes and fake vectors; GitHub run 51260185641 green. Not verified in the web interface or with the real embedding service."
+    },
+    {
+      "id": "service-deadlines-001",
+      "name": "Milvus requests have deadlines and model clients do not block the backend",
+      "description": "D-142, docs/service_deadline_plan.md: every pymilvus request gets MILVUS_TIMEOUT unless its caller chose a deadline, 60 seconds for loading the collection; threads that waited for a failed connection or index build fail with it (app/core/shared_attempt.py); model clients share certificates read once per process in a thread (app/core/model_http.py); searches and writes use MILVUS_HOST and MILVUS_PORT; the knowledge panel's status asks the server.",
+      "status": "done",
+      "dependencies": [
+        "kb-secret-and-blocking-001",
+        "knowledge-refresh-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-22 (plan section 7 approved as recommended). main 1a87cbf, pushed. 3284 passed 32 skipped (16 new, 11 fail on the old code); 22 deliberate mutations: 21 caught at first, all after one test was added; event loop stall per task 2.3 s before, about 0.02 s after the first; checked on a real Milvus paused, stopped and started again; GitHub run 51273879929 green. Not verified with a live model or in the web interface; a Milvus that is still starting was only tested with a fake server."
     }
   ],
   "cleanup_2026_11_04": {
