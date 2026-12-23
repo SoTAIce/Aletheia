@@ -2144,6 +2144,24 @@
         "output-limit-001"
       ],
       "evidence": "Implemented by Claude 2026-12-21 (plan section 7 approved as recommended; the note on shortened reports left for later). main a09f530, pushed. 3139 passed 32 skipped; 16 of 24 new tests compared fail on the old code; GitHub run 51007875119 green. Not verified with a live model."
+    },
+    {
+      "id": "sandbox-output-001",
+      "name": "Long program output keeps its start and its end",
+      "description": "D-137, docs/sandbox_output_plan.md: app/tools/sandbox/output.py cuts output over the unchanged limits to the first quarter and the last three quarters with a host line saying how much was left out; used by the sandbox executor, the previews of the run tools and data analysis.",
+      "status": "done",
+      "dependencies": [
+        "sandbox-step4-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-22 (plan section 6 approved as recommended). main a6047e5, pushed. 3176 passed 32 skipped; real-container tests 36 passed 1 skipped; 8 of 9 comparable new tests fail on the old code; GitHub run 51065339187 green. Not verified with a live model."
+    },
+    {
+      "id": "overwrite-guard-001",
+      "name": "write_file replaces an existing file only after the model has seen all of it",
+      "description": "D-138, docs/overwrite_guard_plan.md: the filesystem server records per loop and real path the SHA-256 and the lines shown (app/tools/filesystem/read_record.py); the host sends the loop id and the longest result shown whole through MCP _meta; a refusal says which lines to read or to use edit_file.",
+      "status": "done",
+      "dependencies": [],
+      "evidence": "Implemented by Claude 2026-12-22 (plan section 6 approved as recommended). main dae6295, pushed. 3197 passed 32 skipped; 15 of 21 new tests fail on the old code, the other 6 mostly check unchanged behaviour; GitHub run 51079216612 green. Not verified with a live model (extra reads unknown); real-container tests not re-run (Docker off, sandbox code untouched)."
     }
   ],
   "cleanup_2026_11_04": {
