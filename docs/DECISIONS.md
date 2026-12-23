@@ -1643,6 +1643,7 @@
   - 只看名字和位置，不查内容：写在普通文件里的密钥仍会入库。
 - 来源：用户 2026-12-21 对方案第 9 节六项和第 3.5 节的补充“按推荐定”。由 Claude 实施。
 - 记录：[方案](kb_secret_and_blocking_plan.md) 第 10 节；测试 `tests/test_knowledge_skips.py`、`tests/test_rag_nonblocking.py`。没有用真实服务验证。
+- 后续：读全库前面的连接、查集合、加载集合当时没有时限，D-142 已补上。
 
 ## D-132 2026-12-21 受保护路径按真实文件名判断
 
@@ -1809,3 +1810,23 @@
   - 命令行跑完后集合留在 Milvus 内存里。
 - 来源：用户 2026-12-22 对方案第 7 节四项“按推荐定”。由 Claude 实施。
 - 记录：[方案](knowledge_refresh_plan.md) 第 8 节；测试 `tests/test_knowledge_refresh.py`。在真实 Milvus 的临时集合上用两个进程验证过，嵌入用的是假向量，没有调用付费接口。
+
+## D-142 2026-12-23 Milvus 的每个请求都有时限；模型客户端共用一份证书
+
+- 起因：每个任务都在事件循环里新建模型客户端，每次重新加载系统证书，设了代理时要加载三遍，整个后端每次停约 2.3 秒。`pymilvus` 不传时限时，连不上会重试 75 次（约 3.5 分钟），服务端不回应就一直等。详见 [方案](service_deadline_plan.md)。
+- 决策：
+  - `app/core/model_http.py`：证书每个进程只在线程里加载一次，所有任务共用；客户端仍然每个任务新建、用完关闭。
+  - `_patch_pymilvus_default_deadlines`：给 `pymilvus` 客户端所有带 `timeout` 参数的方法补默认时限，普通请求用 `MILVUS_TIMEOUT`，加载集合 60 秒；调用时自己传了的以传的为准。登记客户端的 `Connect` 库里没把时限传下去，单独换掉。
+  - 列来源、读全库先查加载状态，没加载才加载，所以 Milvus 停了时按普通时限报错。
+  - `app/core/shared_attempt.py`：同时等着连接或建索引的线程，前一个失败时一起失败，不再逐个重试；之后新来的照常重试。
+  - 传给 `langchain-milvus` 的地址改用 `uri`。原来的 `host`、`port` 它不认，检索和写入一直连 `localhost:19530`。
+  - “知识库”面板的状态真正问一次 Milvus，时限 2 秒。
+- 被否方案：只改自己的调用（`Collection()` 传 `timeout` 会报错，`langchain-milvus` 内部的请求碰不到）；整个后端共用一个模型客户端（开关时机会变）；缓存“Milvus 没开”的结论。
+- 约束：
+  - 时限是每个请求的，不是总的；
+  - 写入或删除超时不代表没做成，重跑一次建库会整理好；
+  - 补时限的做法依赖 `pymilvus` 2.6.9 的内部写法，升级时要跑 `tests/test_service_deadlines.py`；
+  - 新的模型客户端用 `model_http_client()` 建，不要在事件循环里直接 `AsyncOpenAI(...)`；
+  - 运行期间换系统证书设置，要重启后端。
+- 来源：用户 2026-12-23 对方案第 7 节四项“按推荐定”。由 Claude 实施。
+- 记录：[方案](service_deadline_plan.md) 第 8 节；测试 `tests/test_service_deadlines.py`。在真实 Milvus 的临时集合上验证过，没有调用模型。

@@ -25,6 +25,7 @@ from app.agent.openai_compatible_tool_calling_model import profile_model
 from app.agent.notices import ANSWER_FLAGS, MAX_PROVIDER_NOTICE_CHARS, answer_notices, flag_value
 from app.agent.runtime import AgentRunResult
 from app.config import config
+from app.core.model_http import model_http_client
 from app.models.conversation_memory import (
     ConversationMemory, ConversationMessage, ConversationTurn, MessageRole, TurnStatus,
     finish_conversation_write as _durable, search_terms,
@@ -479,7 +480,8 @@ class RagAgentService:
                 if key not in clients:
                     clients[key] = await stack.enter_async_context(AsyncOpenAI(
                         api_key=profile.api_key(config), base_url=profile.base_url,
-                        timeout=profile.timeout_seconds, max_retries=0))
+                        timeout=profile.timeout_seconds, max_retries=0,
+                        http_client=await model_http_client()))
                 built[profile.name] = profile_model(clients[key], profile, cache_key)
             route_profile = profiles.role('route')
             route_key = (route_profile.base_url, route_profile.api_key_env, route_profile.timeout_seconds)

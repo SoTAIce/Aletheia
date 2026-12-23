@@ -12,6 +12,7 @@ from langchain_qwq import ChatQwen
 from loguru import logger
 
 from app.config import config
+from app.core.shared_attempt import SharedAttempt
 from app.schemas.rag import Citation, QueryRewriteResult, RagTrace
 from app.services import knowledge_version
 from app.services.keyword_retriever import InMemoryBM25Retriever
@@ -39,8 +40,9 @@ _reranker_service: RerankerService | None = None
 _rewrite_lock = threading.Lock()
 _reranker_lock = threading.Lock()
 # The build lock is held while the index is read from Milvus and built; the state lock only for a
-# moment, so dropping the index never waits for a build.
-_keyword_build_lock = threading.Lock()
+# moment, so dropping the index never waits for a build. Searches that waited for a build that
+# failed fail with it (D-142).
+_keyword_build = SharedAttempt()
 _keyword_state_lock = threading.Lock()
 _keyword_version = 0
 _keyword_built_for: tuple | None = None     # knowledge_version.current() from before the index was read
@@ -75,7 +77,7 @@ def get_keyword_retriever() -> InMemoryBM25Retriever | None:
     with _keyword_state_lock:
         if _keyword_retriever is not None and _keyword_built_for == knowledge_version.current():
             return _keyword_retriever
-    with _keyword_build_lock:
+    with _keyword_build():
         with _keyword_state_lock:
             # Taken before the read: a write during the read leaves the index marked as outdated.
             built_for = knowledge_version.current()

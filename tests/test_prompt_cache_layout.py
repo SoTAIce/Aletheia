@@ -90,7 +90,7 @@ async def test_the_service_passes_the_key_to_the_separate_endpoint(monkeypatch):
                         ('agent_model', 'gpt-4o'), ('agent_model_prompt_cache_key', True)):
         monkeypatch.setattr(config, name, value)
     monkeypatch.setattr(module, 'AsyncOpenAI', lambda **kw: AsyncOpenAI(
-        **kw, http_client=httpx.AsyncClient(transport=httpx.MockTransport(respond))))
+        **(kw | {'http_client': httpx.AsyncClient(transport=httpx.MockTransport(respond))})))
     async with RagAgentService(mcp_servers=(), include_knowledge=False)._models('aletheia-k', hooks=EMPTY) as model:
         await model.generate((UserMessage('hi'),), ())
     assert seen == ['aletheia-k']

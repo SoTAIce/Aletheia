@@ -1,7 +1,6 @@
 """Lazy, shared LangChain Milvus vector store management."""
 
 from contextlib import contextmanager
-from threading import RLock
 from typing import Any, Callable, Iterator
 from uuid import uuid4
 
@@ -11,6 +10,7 @@ from loguru import logger
 
 from app.config import config
 from app.core.milvus_client import MilvusClientManager, milvus_manager
+from app.core.shared_attempt import SharedAttempt
 from app.services import knowledge_version
 from app.services.vector_embedding_service import vector_embedding_service
 
@@ -30,7 +30,7 @@ class VectorStoreManager:
         self._embedding_service = embedding_service
         self._vector_store_factory = vector_store_factory
         self._vector_store: Any | None = None
-        self._lock = RLock()
+        self._attempt = SharedAttempt()
         self._on_change = on_change
         # The last write could not be announced: a running web backend will not notice it (D-141).
         self.change_unannounced = False
@@ -45,16 +45,17 @@ class VectorStoreManager:
                 self.change_unannounced = not self._on_change()
 
     def _initialize_vector_store(self) -> Any:
-        with self._lock:
+        with self._attempt():
             if self._vector_store is not None:
                 return self._vector_store
             self._client_manager.connect()
             self._vector_store = self._vector_store_factory(
                 embedding_function=self._embedding_service,
                 collection_name=self.collection_name,
+                # As a uri: langchain-milvus ignores host and port and uses localhost:19530 (D-142).
                 connection_args={
-                    "host": config.milvus_host,
-                    "port": str(config.milvus_port),
+                    "uri": f"http://{config.milvus_host}:{config.milvus_port}",
+                    "timeout": config.milvus_timeout / 1000,
                 },
                 auto_id=False,
                 drop_old=False,
@@ -109,8 +110,7 @@ class VectorStoreManager:
     def list_sources(self, batch_size: int = 1000) -> set[str]:
         """只读迭代来源；不依赖含已删记录的实体统计或 offset 窗口。"""
         self._client_manager.connect(read_only=True)
-        collection = self._client_manager.get_collection()
-        collection.load()
+        collection = self._client_manager.get_loaded_collection()
         sources: set[str] = set()
         iterator = collection.query_iterator(
             expr='id != ""', output_fields=["metadata"],
@@ -132,8 +132,7 @@ class VectorStoreManager:
     def source_counts(self, batch_size: int = 1000) -> dict[str, int]:
         """Read-only scan counting chunks per _source without trusting num_entities."""
         self._client_manager.connect(read_only=True)
-        collection = self._client_manager.get_collection()
-        collection.load()
+        collection = self._client_manager.get_loaded_collection()
         counts: dict[str, int] = {}
         iterator = collection.query_iterator(
             expr='id != ""', output_fields=["metadata"],
@@ -187,7 +186,6 @@ class VectorStoreManager:
         method = getattr(vector_store, "similarity_search_with_score", None)
         if not callable(method):
             raise RuntimeError("vector store does not support scored L2 retrieval")
-        # Without a deadline pymilvus retries a lost server for minutes (D-133).
         matches = method(query, k=k or config.rag_top_k, timeout=config.milvus_timeout / 1000)
         return [(document, float(distance)) for document, distance in matches]
 
@@ -198,8 +196,7 @@ class VectorStoreManager:
         offset 加 limit 又有 16384 的窗口上限，两者都会让大集合或删过块的集合读不全或误报。
         """
         self._client_manager.connect()
-        collection = self._client_manager.get_collection()
-        collection.load()
+        collection = self._client_manager.get_loaded_collection()
         documents: list[Document] = []
         iterator = collection.query_iterator(
             expr='id != ""', output_fields=["id", "content", "metadata"],
@@ -221,7 +218,7 @@ class VectorStoreManager:
         return documents
 
     def close(self) -> None:
-        with self._lock:
+        with self._attempt.lock:
             self._vector_store = None
             self._client_manager.close()
 

@@ -365,7 +365,7 @@ def test_milvus_reads_carry_the_configured_deadline(monkeypatch):
         def query_iterator(self, *, timeout, **kwargs):
             seen['list'] = timeout
             return SimpleNamespace(next=lambda: [], close=lambda: None)
-    client = SimpleNamespace(COLLECTION_NAME='x', connect=lambda **k: None, get_collection=Collection)
+    client = SimpleNamespace(COLLECTION_NAME='x', connect=lambda **k: None, get_loaded_collection=Collection)
     manager = VectorStoreManager(client, vector_store_factory=lambda **k: Vectors())
     manager.search_with_scores('q', k=3)
     manager.list_documents()

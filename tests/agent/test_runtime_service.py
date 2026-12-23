@@ -26,8 +26,8 @@ async def test_configured_timeout_reaches_provider_and_runtime(monkeypatch):
     monkeypatch.setattr(config, "rag_model_timeout_seconds", 90.0)
     monkeypatch.setattr(config, "agent_task_timeout_seconds", 240.0)
     monkeypatch.setattr(module, "AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
-        **(kwargs | {"api_key": "test-key", "base_url": "https://example.com/v1"}),
-        http_client=httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        **(kwargs | {"api_key": "test-key", "base_url": "https://example.com/v1",
+                     "http_client": httpx.AsyncClient(transport=httpx.MockTransport(respond))}),
     ))
     service = RagAgentService(mcp_servers=(), include_knowledge=False)
     assert service._loop_options.timeout_seconds == 240.0          # the single loop's task deadline (5b)

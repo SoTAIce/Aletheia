@@ -137,7 +137,8 @@ async def run_scenario(scenario: dict, provider, *, base_url=FAKE_URL, api_key=F
 
     real_client = service_module.AsyncOpenAI
     def client(**kwargs):
-        return openai.AsyncOpenAI(**kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(provider)))
+        return openai.AsyncOpenAI(
+            **(kwargs | {'http_client': httpx.AsyncClient(transport=httpx.MockTransport(provider))}))
 
     with tempfile.TemporaryDirectory(prefix='aletheia-replay-', ignore_cleanup_errors=True) as folder:
         work = Path(folder).resolve()

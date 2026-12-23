@@ -497,8 +497,8 @@ class KnowledgeBuilder:
         client_manager = getattr(store, '_client_manager', None)
         milvus_ok = False
         try:
-            if client_manager is not None and callable(getattr(client_manager, 'connect', None)):
-                client_manager.connect(read_only=True)
+            if client_manager is not None and callable(getattr(client_manager, 'ping', None)):
+                client_manager.ping()
                 milvus_ok = True
             elif store is not None and callable(getattr(store, 'source_counts', None)):
                 store.source_counts()

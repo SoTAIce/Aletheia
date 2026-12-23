@@ -42,7 +42,7 @@ class FakeStore:
         self.deleted: list[str] = []
         self.closed = 0
         self.connect_calls: list[dict] = []
-        self._client_manager = SimpleNamespace(connect=self._connect)
+        self._client_manager = SimpleNamespace(connect=self._connect, ping=self._connect)
 
     def _connect(self, **kwargs):
         self.connect_calls.append(kwargs)
@@ -373,7 +373,7 @@ def test_source_counts_iterates_readonly_and_always_closes_iterator():
         return SimpleNamespace(
             COLLECTION_NAME='biz',
             connect=lambda **kw: events.append(('connect', kw)),
-            get_collection=lambda: col,
+            get_loaded_collection=lambda: events.append('load') or col,
         )
 
     counts = VectorStoreManager(make_client()).source_counts(batch_size=2)

@@ -123,7 +123,7 @@ def test_list_documents_iterates_without_trusting_entity_count():
         COLLECTION_NAME = '测试'
         def connect(self, **kwargs):
             pass
-        def get_collection(self):
+        def get_loaded_collection(self):
             return Collection()
     documents = VectorStoreManager(Client()).list_documents(batch_size=2)
     assert [d.page_content for d in documents] == [f'块 {n}' for n in range(5)]
@@ -140,7 +140,7 @@ def test_list_documents_closes_the_iterator_on_failure():
         def close(self):
             closed.append(True)
     collection = SimpleNamespace(load=lambda: None, query_iterator=lambda **kw: Iterator())
-    client = SimpleNamespace(COLLECTION_NAME='测试', connect=lambda **kw: None, get_collection=lambda: collection)
+    client = SimpleNamespace(COLLECTION_NAME='测试', connect=lambda **kw: None, get_loaded_collection=lambda: collection)
     with pytest.raises(ConnectionError):
         VectorStoreManager(client).list_documents()
     assert closed == [True]
@@ -263,6 +263,8 @@ def store_manager(*, write_error=None, delete_error=None, rows=None):
             events.append(('连接',))
         def get_collection(self):
             return Collection()
+        def get_loaded_collection(self):
+            return Collection()
     manager = VectorStoreManager(Client(), vector_store_factory=lambda **kw: VectorStore())
     return manager, events
 
@@ -322,21 +324,21 @@ def test_list_sources_pages_metadata_and_deduplicates():
 @pytest.mark.parametrize('reported_total', [0, 2])
 def test_list_sources_uses_actual_rows_instead_of_entity_statistics(monkeypatch, reported_total):
     manager, events = store_manager(rows=[{'metadata': {'_source': '/docs/a.md'}}])
-    collection = manager._client_manager.get_collection()
+    collection = manager._client_manager.get_loaded_collection()
     collection.num_entities = reported_total
-    monkeypatch.setattr(manager._client_manager, 'get_collection', lambda: collection)
+    monkeypatch.setattr(manager._client_manager, 'get_loaded_collection', lambda: collection)
     assert manager.list_sources() == {'/docs/a.md'}
 
 
 def test_list_sources_propagates_page_failure_instead_of_partial_snapshot(monkeypatch):
     manager, events = store_manager(rows=[{'metadata': {'_source': '/docs/a.md'}}])
-    collection = manager._client_manager.get_collection()
+    collection = manager._client_manager.get_loaded_collection()
     def query(**kwargs):
         if kwargs['offset']:
             raise RuntimeError('分页失败')
         return [{'metadata': {'_source': '/docs/a.md'}}]
     monkeypatch.setattr(collection, 'query', query)
-    monkeypatch.setattr(manager._client_manager, 'get_collection', lambda: collection)
+    monkeypatch.setattr(manager._client_manager, 'get_loaded_collection', lambda: collection)
     with pytest.raises(RuntimeError, match='分页失败'):
         manager.list_sources(batch_size=1)
     assert events[-1] == ('关闭迭代器',)
