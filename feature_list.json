@@ -2172,6 +2172,17 @@
         "scheduled-tasks-001"
       ],
       "evidence": "Implemented by Claude 2026-12-22 (plan section 6 approved as recommended). main fc0182c, pushed. 3234 passed 32 skipped (37 new); 12 deliberate mutations: 11 caught at first, all 12 after one test was strengthened; web panel checked in the built-in browser with a fake model; GitHub run 51224910974 green. Not verified with a live model or a backend running for days; real-container tests not re-run (sandbox code untouched)."
+    },
+    {
+      "id": "member-reports-001",
+      "name": "Long member reports keep their start and their end",
+      "description": "D-140, docs/member_report_plan.md: a member's report over the limit (team 4000 characters, was 1500; explore 3000) is shown as its start, a host line saying how much is missing, and its end, to the lead, the main loop and the reviewer; model_view.shorten_output also shortens older reports when the window is nearly full. The user's final answer is never cut.",
+      "status": "done",
+      "dependencies": [
+        "sandbox-output-001",
+        "answer-flags-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-22 (plan section 7 approved as recommended). main beb96bf, pushed. 3247 passed 32 skipped (13 new, 9 fail on the old code, the other 4 check unchanged behaviour); 12 of 12 deliberate mutations caught; team_delivery.json rewritten offline, responses unchanged; GitHub run 51240432416 green. Not verified with a live model."
     }
   ],
   "cleanup_2026_11_04": {
