@@ -2162,6 +2162,16 @@
       "status": "done",
       "dependencies": [],
       "evidence": "Implemented by Claude 2026-12-22 (plan section 6 approved as recommended). main dae6295, pushed. 3197 passed 32 skipped; 15 of 21 new tests fail on the old code, the other 6 mostly check unchanged behaviour; GitHub run 51079216612 green. Not verified with a live model (extra reads unknown); real-container tests not re-run (Docker off, sandbox code untouched)."
+    },
+    {
+      "id": "schedule-status-001",
+      "name": "Scheduled tasks keep how they ended and pause after three failures",
+      "description": "D-139, docs/schedule_status_plan.md: app/api/schedule_state.py keeps each task's last result, reason code, notice codes, failure count and pause time in data/schedules_state.json (no goals, answers or error text); three failures in a row pause a task until it is resumed on the web page (POST /api/schedules/{name}/resume) or its definition changes; settled slots are not submitted again at start; the scheduler closes after the runs so their results are kept; the web page has a schedules panel.",
+      "status": "done",
+      "dependencies": [
+        "scheduled-tasks-001"
+      ],
+      "evidence": "Implemented by Claude 2026-12-22 (plan section 6 approved as recommended). main fc0182c, pushed. 3234 passed 32 skipped (37 new); 12 deliberate mutations: 11 caught at first, all 12 after one test was strengthened; web panel checked in the built-in browser with a fake model; GitHub run 51224910974 green. Not verified with a live model or a backend running for days; real-container tests not re-run (sandbox code untouched)."
     }
   ],
   "cleanup_2026_11_04": {

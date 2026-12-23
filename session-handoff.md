@@ -8,7 +8,7 @@
 
 - `main`：`fb9b416`（D-116 评测对比和总交接更新）及以前都已推送。之后快进合入了云端做的 `1e56891`（D-117，分支 `claude/tmp-out-link-plan`），又加了一个补核对记录的提交；这两个是否已推送以 `git status -sb` 为准，推送要用户当轮同意。
 - `handoff` 分支：2026-12-11 加了 `analysis-output-link-001` 和对应进度记录；是否已推送以 `git status -sb` 为准。
-- 进行中：无。`main` 到 `dae6295` 都已推送，GitHub 检查通过。程序输出太长时保留开头和结尾（D-137，`docs/sandbox_output_plan.md`）；`write_file` 覆盖已有文件前，模型必须看过它现在的全文（D-138，`docs/overwrite_guard_plan.md`）；没验证的部分见 `progress.md` 最后一节。回答写到单次输出上限时接着写或分几次写，不再让任务失败（D-135，`docs/output_limit_plan.md`）；`--delegate` 和团队模式不再丢回答提示，成员没做完时汇报里会说明（D-136，`docs/answer_flags_plan.md`）；没验证的部分见 `progress.md` 的“输出上限（D-135）和回答提示（D-136）完成”一节。安全修复五项 2026-12-21 全部完成：报错不带本机路径（D-130）、不透露看不到的路径是否存在（D-131）、受保护路径不认别名（D-132）、建库跳过密钥和检索移出事件循环（D-133）、沙箱不挂载受保护内容（D-134）；提交号和没验证的部分见 `progress.md` 的“安全修复五项”一节。持续集成和录制回放 `ci-replay-001`（D-129，`docs/ci_replay_plan.md`）2026-12-22 已完成，已合入 `main`（`163b202`）并推送，以后每次推送 `main` 都会自动检查：GitHub Actions 在 Windows 上跑 `init.ps1` 和客户端检查；`tests/fixtures/replay/` 的 5 份真实录制离线重放整个任务，对照失败时按 `bench/README.md` “录制回放”一节处理。服务商适配 `provider-adapter-001`（D-128，`docs/provider_adapter_plan.md`）2026-12-21 已完成并推送，`main` `0cb9ab6`：循环请求不再带 JSON 模式（中转站把回答包成 JSON 主要就是因为它），格式修正按档案 `answer_repairs` / `AGENT_ANSWER_REPAIRS` 开关、默认关；直连基线（调参集 k=3）还没跑，要授权。收尾管道和统一提示 `finish-pipeline-001`（D-127）2026-12-20 已完成并推送；网页 `app.js` 的提示显示没有在浏览器里看过。桌面客户端 `desktop-client-001` 暂停（`partial`）：M0、M1 在 `934bae8`，下一步是 M2 面板和设置。设计审查（2026-12-20）建议的三件事都做完了。
+- 进行中：无。`main` 到 `fc0182c` 都已推送，GitHub 检查通过。定时任务的上次结果存成文件，连续失败 3 次自动暂停，网页顶栏有“定时任务”面板可以看原因和恢复（D-139，`docs/schedule_status_plan.md`）；没验证的部分见 `progress.md` 最后一节。程序输出太长时保留开头和结尾（D-137，`docs/sandbox_output_plan.md`）；`write_file` 覆盖已有文件前，模型必须看过它现在的全文（D-138，`docs/overwrite_guard_plan.md`）；没验证的部分见 `progress.md` 的“沙箱输出（D-137）和覆盖保护（D-138）完成”一节。回答写到单次输出上限时接着写或分几次写，不再让任务失败（D-135，`docs/output_limit_plan.md`）；`--delegate` 和团队模式不再丢回答提示，成员没做完时汇报里会说明（D-136，`docs/answer_flags_plan.md`）；没验证的部分见 `progress.md` 的“输出上限（D-135）和回答提示（D-136）完成”一节。安全修复五项 2026-12-21 全部完成：报错不带本机路径（D-130）、不透露看不到的路径是否存在（D-131）、受保护路径不认别名（D-132）、建库跳过密钥和检索移出事件循环（D-133）、沙箱不挂载受保护内容（D-134）；提交号和没验证的部分见 `progress.md` 的“安全修复五项”一节。持续集成和录制回放 `ci-replay-001`（D-129，`docs/ci_replay_plan.md`）2026-12-22 已完成，已合入 `main`（`163b202`）并推送，以后每次推送 `main` 都会自动检查：GitHub Actions 在 Windows 上跑 `init.ps1` 和客户端检查；`tests/fixtures/replay/` 的 5 份真实录制离线重放整个任务，对照失败时按 `bench/README.md` “录制回放”一节处理。服务商适配 `provider-adapter-001`（D-128，`docs/provider_adapter_plan.md`）2026-12-21 已完成并推送，`main` `0cb9ab6`：循环请求不再带 JSON 模式（中转站把回答包成 JSON 主要就是因为它），格式修正按档案 `answer_repairs` / `AGENT_ANSWER_REPAIRS` 开关、默认关；直连基线（调参集 k=3）还没跑，要授权。收尾管道和统一提示 `finish-pipeline-001`（D-127）2026-12-20 已完成并推送；网页 `app.js` 的提示显示没有在浏览器里看过。桌面客户端 `desktop-client-001` 暂停（`partial`）：M0、M1 在 `934bae8`，下一步是 M2 面板和设置。设计审查（2026-12-20）建议的三件事都做完了。
 - 云端环境（只能读写 GitHub 仓库）：交接文件用 `git fetch origin handoff` 和 `git show origin/handoff:<文件>` 读；`init.ps1` 跑不了，改用 `PYTHONDONTWRITEBYTECODE=1 python -B -m pytest -q -p no:cacheprovider`；改动放新分支，由本机核对后合并。
 
 ### 不要动的东西
@@ -23,7 +23,7 @@
 - 要改代码的：先在 `docs/` 写方案（改哪些文件、测试、记录、约束，末尾列要用户定的问题），用户确认（常说“按推荐定”）后才实施。实施可以自己做，也可以交给 Gemini（`D:/tools/agy/agy.exe -p "<说明>" --model gemini-4-neon-medium --add-dir "D:/tries/agent"`，后台跑、20 分钟没日志就当卡住；做完让它清理临时文件，自己用 `git status` 核对）。用户点名才派 Codex。
 - 提交、推送、真实模型调用、下载各要用户当轮同意；以前的授权不沿用。
 - 由总会话汇总问题、开会话、派任务，统一问用户；子会话不自己开会话，问题交回总会话（用户 2026-12-21 定）。
-- 每次改完：`init.ps1` 通过；`tests/fixtures` 不变；`data/`、`output/` 没有新文件；用户的文件不变。仓库文件用 LF。新决策写进 `main` 的 `docs/DECISIONS.md`（下一个空号 D-139；D-121～D-124 是 12-13～12-15 在别处做的，本分支没有对应条目），并在 `docs/PROJECT_HANDOVER.md` 加一行。
+- 每次改完：`init.ps1` 通过；`tests/fixtures` 不变；`data/`、`output/` 没有新文件；用户的文件不变。仓库文件用 LF。新决策写进 `main` 的 `docs/DECISIONS.md`（下一个空号 D-140；D-121～D-124 是 12-13～12-15 在别处做的，本分支没有对应条目），并在 `docs/PROJECT_HANDOVER.md` 加一行。
 - 出错时只报异常类型名，不打印异常原文或密钥（D-033）。
 - 本分支的文件工作区是 CRLF、索引里是 LF；暂存时用 `tr -d '\r' < f | git hash-object -w --no-filters --stdin` 再 `git update-index --cacheinfo 100644,<哈希>,<文件>`。`feature_list.json` 两格缩进，条目键为 `id`、`name`、`description`、`status`、`dependencies`、`evidence`；最多一个 `in_progress`，且等于 `active_feature`（没有时两边都为空）。
 
@@ -32,7 +32,6 @@
 2026-12-22 更新，按建议顺序；都要先写方案：
 
 - 成员汇报太长时只取开头（团队 1500 字符、调研 3000 字符），负责人和主循环不知道后面被切掉了；录制 `team_delivery` 里有 4 份。加说明会改变正常任务的请求，要用真实模型重录这份录制（要授权），也要考虑长度是不是太短（`docs/answer_flags_plan.md` 第 3 节第 2 项，用户同意单独处理）。
-- 定时任务的运行状态只记在内存里，重启就丢；连续失败不会暂停（2026-12-22 已在 `app/api/schedules.py` 核对）。
 - 命令行建库后，正在运行的网页后端要重启，关键词检索才看得到新内容。
 - 列出知识库来源和第一次连接 Milvus 没有时限；在事件循环里创建模型客户端要 0.7～5 秒。
 
