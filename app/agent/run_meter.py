@@ -92,6 +92,9 @@ class RunMeter:
     edits: dict | None = None
     # D-118: the task's mark for having read outside content (app.agent.tool_trust.TaintState).
     taint_state: object | None = None
+    # Calls refused because they needed the user's confirmation and no one could answer (D-147), for
+    # every loop of the run, members included.
+    unanswered: int = 0
     started: float = field(default_factory=time.monotonic)
 
     def __post_init__(self):
@@ -199,6 +202,9 @@ class RunMeter:
         if asked:
             self.permissions['asked'] += 1
 
+    def record_unanswered(self) -> None:
+        self.unanswered += 1
+
     def attach_taint(self, state) -> None:
         """Report this task's mark in the usage once it is set (D-118)."""
         self.taint_state = state
@@ -277,6 +283,8 @@ class RunMeter:
         taint = self.taint_state.usage() if self.taint_state is not None else None
         if taint is not None:
             usage['taint'] = taint
+        if self.unanswered:
+            usage['unanswered'] = self.unanswered
         return usage
 
     def estimated_cost(self) -> float | None:

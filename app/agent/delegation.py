@@ -147,6 +147,9 @@ def _note_incomplete(report, runner):
     notes = []
     if runner.cut_short == 'stall':
         notes.append('the host ended the member early because it kept re-reading the same content')
+    elif runner.cut_short == 'refused':       # D-147
+        notes.append("the host ended the member early because it kept making calls that need the user's "
+                     'confirmation, and no one can answer in this task')
     elif runner.cut_short:
         notes.append('the member used up its tool budget')
     if runner.long_reply == 'unfinished':

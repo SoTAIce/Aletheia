@@ -33,7 +33,7 @@ def loop_run(model):
 def test_the_old_names_read_the_table():
     assert UNVERIFIED_NOTICE == NOTICES['unverified_changes']
     assert JSON_ANSWER_NOTICE == NOTICES['json_answer']
-    assert CUT_SHORT_NOTICES == {r: NOTICES[f'cut_short.{r}'] for r in ('rounds', 'calls', 'stall')}
+    assert CUT_SHORT_NOTICES == {r: NOTICES[f'cut_short.{r}'] for r in ('rounds', 'calls', 'stall', 'refused')}
 
 
 def test_display_order_and_codes():

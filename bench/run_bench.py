@@ -196,9 +196,10 @@ def usage_fields(record):
         fields['artifact_reads'] = sum(1 for c in tools if c.get('tool') == 'read_context_artifact')
         if any(isinstance(s, dict) and s.get('unverified') is True for s in steps):
             fields['unverified'] = True   # answered after changing files with no passing run (D-087)
-        # The last step answered with the tool budget used up (D-123): 'rounds', 'calls' or 'stall'.
+        # Why the last step answered with its tools withheld (D-123, D-147): a reason notices.py knows.
+        from app.agent.notices import CUT_SHORT_REASONS
         last = steps[-1] if steps and isinstance(steps[-1], dict) else {}
-        fields['cut_short'] = last.get('cut_short') if last.get('cut_short') in ('rounds', 'calls', 'stall') else None
+        fields['cut_short'] = last.get('cut_short') if last.get('cut_short') in CUT_SHORT_REASONS else None
         # The last step's answer is a JSON object kept after the reminder (D-125).
         fields['json_answer'] = last.get('json_answer') is True
     return fields

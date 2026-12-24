@@ -2,7 +2,8 @@
 
 A single TerminalReader owns stdin so the interactive prompt and tool-call confirmations never
 compete for lines. When a confirmation times out while the input thread is still blocked, the
-late line is drained and discarded before the next prompt is shown.
+late line is drained and discarded before the next prompt is shown. Once the input has ended (a pipe,
+or `< NUL` on Windows, where isatty() is still true) no confirmation is asked until a line arrives (D-147).
 """
 
 from __future__ import annotations
@@ -39,8 +40,18 @@ class TerminalReader:
         self._lock = asyncio.Lock()
         self._pending: asyncio.Task | None = None
         self._stale = False
+        self.ended = False           # the last read found the end of the input (D-147)
 
     async def read_line(self, prompt: str = '', *, timeout: float | None = None) -> str:
+        try:
+            line = await self._read_line(prompt, timeout)
+        except EOFError:
+            self.ended = True
+            raise
+        self.ended = False
+        return line
+
+    async def _read_line(self, prompt: str, timeout: float | None) -> str:
         async with self._lock:
             remaining = timeout
             if self._pending is not None:
@@ -155,13 +166,17 @@ class TerminalAsker:
         async with self._lock:
             if self._allow_all and not tainted:
                 return ALLOW
+            suffix = f' (permission rule {rule})' if rule is not None else ''
+            no_one = Decision.deny(f'this call needs confirmation, but the terminal input has ended{suffix}',
+                                   rule=rule, final=True)      # D-147
+            if getattr(self._reader, 'ended', False):
+                return no_one
             if tainted:
                 self._write(_clip(f'本任务读过外部内容（来自 {source}），这次调用会把参数发到本机以外：'))
             for line in format_approval_lines(event, rule=rule):
                 self._write(line)
             started = time.monotonic()
             extend_deadlines(self.wait_seconds)
-            suffix = f' (permission rule {rule})' if rule is not None else ''
             try:
                 answer = await self._reader.read_line(
                     ('允许发送吗？输入 y 允许，a 本任务都允许对外发送，其他拒绝：' if tainted
@@ -175,7 +190,7 @@ class TerminalAsker:
                     rule=rule,
                 )
             except EOFError:
-                return Decision.deny(f'the user did not allow this call{suffix}', rule=rule)
+                return no_one
             finally:
                 extend_deadlines((time.monotonic() - started) - self.wait_seconds)
 

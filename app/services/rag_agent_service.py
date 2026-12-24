@@ -22,7 +22,9 @@ from mcp import StdioServerParameters
 from openai import AsyncOpenAI
 
 from app.agent.openai_compatible_tool_calling_model import profile_model
-from app.agent.notices import ANSWER_FLAGS, MAX_PROVIDER_NOTICE_CHARS, answer_notices, flag_value
+from app.agent.notices import (
+    ANSWER_FLAGS, MAX_PROVIDER_NOTICE_CHARS, answer_notices, flag_value, unanswered_count,
+)
 from app.agent.runtime import AgentRunResult
 from app.config import config
 from app.core.model_http import model_http_client
@@ -133,6 +135,9 @@ def _history_usage(usage) -> dict | None:
         value = flag_value(key, usage.get(key))
         if value is not None:
             view[key] = value   # D-087, D-123, D-125
+    unanswered = unanswered_count(usage)
+    if unanswered is not None:
+        view['unanswered'] = unanswered   # D-147
     taint = usage.get('taint')
     if isinstance(taint, dict) and isinstance(taint.get('source'), str):
         kept = {'source': taint['source'][:_MAX_SOURCE_CHARS]}

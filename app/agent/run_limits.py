@@ -107,11 +107,13 @@ class RunLimits:
                 return f'{int(value // 3600)} 小时'
             return seconds(value)
         loop, explore = self.loop, self.explore
+        from app.agent.agent_loop import MAX_REFUSED_ROUNDS
         from app.services.project_instructions import MAX_INSTRUCTION_CHARS
         rows = [
             ('任务', '单一循环任务时限（AGENT_TASK_TIMEOUT_SECONDS）', seconds(loop.timeout_seconds)),
             ('任务', '单一循环工具轮数 / 调用次数', f'{loop.max_tool_rounds} / {loop.max_tool_calls}'),
             ('任务', '原地打转：连续几轮后提醒，再几轮后收尾', stall_text(loop)),
+            ('任务', '没有人可以确认：连续几轮只有这样的拒绝就收尾', f'{MAX_REFUSED_ROUNDS} 轮'),     # D-147
             ('任务', '一个任务最多执行次数（含阻塞后续跑）', str(self.max_executions)),
             ('任务', '阻塞任务保留时间（BLOCKED_TASK_TTL_SECONDS）', hours_or_seconds(self.blocked_task_ttl_seconds)),
             ('任务', '令牌预算（--max-tokens）', '不限' if self.max_total_tokens is None else str(self.max_total_tokens)),

@@ -306,8 +306,8 @@ def _path_prefix_matches(call_parts: tuple[str, ...], rule_parts: tuple[str, ...
 async def ask_for_taint(taint, event: dict, asker) -> Decision:
     """Ask about a call that sends data out after the task read outside content (D-118).
 
-    No asker: deny with a fixed reason for the model. 'Allow for the rest of the task' sets the
-    task's own flag, separate from any asker-wide 'allow all'.
+    No asker: deny with a fixed reason for the model, for the whole task (final, D-147). 'Allow for
+    the rest of the task' sets the task's own flag, separate from any asker-wide 'allow all'.
     """
     meter = current_meter()
     if meter is not None:
@@ -316,7 +316,7 @@ async def ask_for_taint(taint, event: dict, asker) -> Decision:
         taint.denied += 1
         if meter is not None:
             meter.record_permission(denied=True)
-        return Decision.deny(tainted_reason(taint))
+        return Decision.deny(tainted_reason(taint), final=True)
     taint.asked += 1
     if meter is not None:
         meter.record_permission(asked=True)
@@ -436,7 +436,7 @@ class RuleGate:
                         meter.record_permission(denied=True)
                     return Decision.deny(
                         f'permission rule {rule.index} asks the user, but no one can answer here',
-                        rule=rule.index,
+                        rule=rule.index, final=True,
                     )
                 if meter is not None:
                     meter.record_permission(asked=True)
@@ -472,7 +472,7 @@ class RuleGate:
                     meter.record_permission(denied=True)
                 return Decision.deny(
                     'external tool requires user confirmation, but no one can answer here',
-                    rule=None,
+                    rule=None, final=True,
                 )
             if meter is not None:
                 meter.record_permission(asked=True)

@@ -18,11 +18,13 @@ _MODEL_ATTRS = ('message_count', 'tool_count', 'callable_tools', 'provider_calls
                 'calibration')        # D-122
 _TOOL_ATTRS = ('call_id', 'side_effect', 'args_summary', 'success', 'chars', 'denied_by', 'rule', 'error',
                'untrusted_output',     # D-118
-               'edit_match')           # D-120
+               'edit_match',           # D-120
+               'unanswered')           # D-147
 _TASK_ATTRS = ('failure_kind', 'model_calls', 'total_tokens', 'cached_prompt_tokens', 'error')
 _STEP_ATTRS = ('outcome', 'runner', 'step_id', 'cut_short', 'json_answer', 'long_reply')   # D-123, D-125, D-135
 _LONG_REPLY_TEXT = {'joined': '回答分几次写完', 'unfinished': '回答没有写完'}
-_CUT_SHORT_TEXT = {'rounds': '额度用完后收尾', 'calls': '额度用完后收尾', 'stall': '打转后收尾'}
+_CUT_SHORT_TEXT = {'rounds': '额度用完后收尾', 'calls': '额度用完后收尾', 'stall': '打转后收尾',
+                   'refused': '反复尝试没人确认的调用后收尾'}     # D-147
 _LABELS = ('index', 'revision', 'member')
 
 
@@ -333,6 +335,8 @@ def _line(span: dict) -> str:
     if attrs.get('error'):
         parts.append(f"错误类型 {attrs['error']}")
     if kind == 'tool':
+        if attrs.get('unanswered') is True:
+            parts.append('没有人可以确认')     # D-147
         if span['status'] == 'ok' and attrs.get('chars') is not None:
             parts.append(f"{attrs['chars']:,} 字符")
         if attrs.get('untrusted_output') is True:

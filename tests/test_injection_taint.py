@@ -11,7 +11,7 @@ import pytest
 
 import app.services.rag_agent_service as rag_service_module
 from app.agent.hooks import (
-    AFTER_TOOL, ALLOW, BEFORE_TOOL, Decision, HookSet, HookedTool, HookedToolRegistry, using_hooks,
+    AFTER_TOOL, ALLOW, BEFORE_TOOL, UNANSWERED_NOTE, Decision, HookSet, HookedTool, HookedToolRegistry, using_hooks,
 )
 from app.agent.permission_rules import PermissionRules, RuleGate, load_permission_rules
 from app.agent.run_meter import RunMeter, metering
@@ -197,7 +197,7 @@ async def test_second_search_is_asked_with_the_query_shown_and_denied_reason_goe
 async def test_no_one_to_ask_denies_with_a_fixed_reason():
     taint, outputs, _, _ = await run_tools({}, (search_tool(), {'query': 'a'}), (search_tool(), {'query': SECRET_QUERY}))
     assert outputs[1].error == ('not executed: this task has read external content (from search_web); '
-                                "sending data out needs the user's confirmation, and no one can answer here")
+                                "sending data out needs the user's confirmation, and no one can answer here. " + UNANSWERED_NOTE)   # D-147
     assert SECRET_QUERY not in outputs[1].error
     assert taint.usage() == {'source': 'search_web', 'asked': 0, 'denied': 1}
 

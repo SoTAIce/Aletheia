@@ -43,6 +43,11 @@ MAX_TODO_CHARS = 200
 MAX_QUESTION_CHARS = 1000
 _REPAIRS = 2          # bounded host repairs: tool arguments, unavailable tools, empty replies
 MAX_TOOL_RAISES = 3   # read-only tool calls that may raise in one loop; the last one ends it (D-085)
+# Rounds in a row with a call no one could confirm and no call that worked, before the loop wraps up (D-147).
+MAX_REFUSED_ROUNDS = 3
+REFUSED_WRAP_UP = ("HOST: you kept making calls that need the user's confirmation, and no one can answer in this "
+                   'task, so no more tools can be called. Reply now with the final answer from the results you '
+                   'already have, and say what is missing.')
 REMIND_TO_RUN = ('HOST: you changed files in this task, but no run_tests or run_python passed after the last '
                  'change. Run the relevant tests now. If you cannot run them, answer again and say that the '
                  'change was not run.')
@@ -261,8 +266,8 @@ class AgentLoopRunner:
         self.unverified = False   # answered after changing files with no passing run since (D-087)
         # The answer of a team that wrote code nobody ran; only the team sets it (D-144).
         self.code_not_run = False
-        # Why the final answer came with tools withheld: 'rounds', 'calls' or 'stall'; None when the
-        # tool budget was not used up (D-123).
+        # Why the final answer came with tools withheld: 'rounds', 'calls', 'stall' or 'refused'
+        # (D-147); None when the tool budget was not used up (D-123).
         self.cut_short: str | None = None
         # The final answer is a JSON object kept after the one reminder (D-125); the host flags it.
         self.json_answer = False
@@ -411,14 +416,17 @@ class AgentLoopRunner:
         self._limit = limit = OutputLimitRepair()
         host_calls = 0
         watch = StallWatch(options.stall_rounds, options.stall_wrap_up, self._effect)
+        refused_rounds = 0        # in a row, with a call no one could confirm and none that worked (D-147)
         while True:
             self.current_round = rounds
             used = prior_calls + len(calls) + host_calls
-            spent = rounds >= options.max_tool_rounds or used >= options.max_tool_calls or watch.stalled
+            spent = (rounds >= options.max_tool_rounds or used >= options.max_tool_calls or watch.stalled
+                     or refused_rounds >= MAX_REFUSED_ROUNDS)
             # An answer accepted from this request was given with tools withheld (D-123). Repairs
             # that withhold tools while the budget lasts (contract, citations) do not count.
             self.cut_short = (None if not spent else 'rounds' if rounds >= options.max_tool_rounds
-                              else 'calls' if used >= options.max_tool_calls else 'stall')
+                              else 'calls' if used >= options.max_tool_calls
+                              else 'refused' if refused_rounds >= MAX_REFUSED_ROUNDS else 'stall')
             if gated:
                 # Host rules decide per request which host tools the model sees (loop-delegate-001).
                 shown = [t for t in self._host_tools.values() if t.offer is None or t.offer(rounds, options)]
@@ -551,6 +559,7 @@ class AgentLoopRunner:
 
             rounds += 1
             watch.start_round()
+            unanswered = worked = False
             for call in turn.tool_calls:
                 if call.tool_name == TODO:
                     items, problem = _todo_items(call.arguments)
@@ -568,6 +577,7 @@ class AgentLoopRunner:
                     continue
                 if call.tool_name in self._host_tools:
                     host_calls += 1
+                    worked = True
                     watch.other()
                     reply = await self._host_tools[call.tool_name].invoke(call.arguments)
                     if not isinstance(reply, HostToolResult):
@@ -589,6 +599,7 @@ class AgentLoopRunner:
                             ensure_ascii=False)))
                         continue
                     call = resolved_call
+                refused_before = meter.unanswered if meter is not None else 0
                 try:
                     # What this loop has read decides which files it may replace (D-138).
                     with calling_as(reader, getattr(self._manager, 'shown_chars', None)):
@@ -608,6 +619,8 @@ class AgentLoopRunner:
                                               'the call did not complete')
                 calls.append(call)
                 results.append(result)
+                worked = worked or result.success
+                unanswered = unanswered or (meter is not None and meter.unanswered > refused_before)
                 if result.success and self._effect(call.tool_name) != 'read':
                     limit.progressed()       # replies cut before this no longer count as a row (D-146)
                 refs.extend(ref for ref in result.source_refs if ref not in refs)
@@ -625,6 +638,12 @@ class AgentLoopRunner:
                 watch.note(call, result, whole, earlier is not None)
                 messages.append(ToolMessage(result.call_id, json.dumps(view, ensure_ascii=False)))
             stall = watch.end_round()
+            # Another failure alone neither counts nor clears (D-147).
+            refused_rounds = 0 if worked else refused_rounds + unanswered
+            if refused_rounds >= MAX_REFUSED_ROUNDS:
+                # One message: a stall reminder would say that tools may still be called.
+                messages.append(SystemMessage(REFUSED_WRAP_UP))
+                continue
             if stall == 'reminder':
                 messages.append(SystemMessage(STALL_REMINDER.format(rounds=options.stall_rounds)))
             elif stall == 'wrap_up':

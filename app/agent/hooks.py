@@ -44,6 +44,10 @@ EVENT_TYPES = frozenset({TASK_START, TASK_END, BEFORE_MODEL, AFTER_MODEL, BEFORE
 GATE_EVENTS = frozenset({BEFORE_MODEL, BEFORE_TOOL, BEFORE_FINISH})
 
 GATE_TIMEOUT_SECONDS = 5.0
+# Added to the error of a call refused because no one can answer in this task (Decision.final, D-147).
+UNANSWERED_NOTE = ('No one can answer in this task, so a call that needs confirmation will be refused again however '
+                   'it is worded. Do not retry it. Continue with what you already have, and say in your answer '
+                   'what is missing.')
 # Argument values kept in a tool event when they are short scalars: locations and bounds, never
 # text the model wrote (contents, patterns, queries), which is reduced to its length.
 _SUMMARY_VALUE_KEYS = frozenset({'path', 'start_line', 'max_lines', 'offset', 'limit', 'max_results',
@@ -58,10 +62,11 @@ class Decision:
     reason: str | None = None        # host-authored; shown to the model or the user when denied
     rule: int | None = None          # 1-based permission rule number when denied by a rule (D-094)
     scope: str | None = None         # 'all': the user allowed the rest of the task (D-118)
+    final: bool = False              # denied because no one can answer in this task (D-147)
 
     @classmethod
-    def deny(cls, reason: str, *, rule: int | None = None) -> 'Decision':
-        return cls(False, reason, rule=rule)
+    def deny(cls, reason: str, *, rule: int | None = None, final: bool = False) -> 'Decision':
+        return cls(False, reason, rule=rule, final=final)
 
 
 ALLOW = Decision(True)
@@ -130,7 +135,8 @@ class HookSet:
             if not isinstance(decision, Decision):
                 return Decision.deny(f'{_name(gate)} gave no decision'), _name(gate)
             if not decision.allow:
-                return Decision(False, decision.reason or f'denied by {_name(gate)}', rule=decision.rule), _name(gate)
+                return Decision.deny(decision.reason or f'denied by {_name(gate)}', rule=decision.rule,
+                                     final=decision.final), _name(gate)
         return ALLOW, None
 
     def gate_timeout_for(self, gate) -> float:
@@ -452,8 +458,16 @@ class HookedTool:
                       'denied_by': denied_by}
             if decision.rule is not None:
                 denied['rule'] = decision.rule
+            error = f'not executed: {decision.reason}'
+            if decision.final:
+                # D-147: counted on the meter, where the loop and the user's note read it.
+                denied['unanswered'] = True
+                error = f'{error}. {UNANSWERED_NOTE}'
+                meter = current_meter()
+                if meter is not None:
+                    meter.record_unanswered()
             hooks.emit(denied)
-            return ToolOutput(False, '', error=f'not executed: {decision.reason}')
+            return ToolOutput(False, '', error=error)
         started = time.monotonic()
         try:
             output = await self._tool.invoke(arguments)
@@ -472,7 +486,6 @@ class HookedTool:
         if name == 'edit_file':
             # D-120: the match tier or failure kind from the tool's fixed wording; never its text.
             done['edit_match'] = edit_match_of(success is True, content, getattr(output, 'error', None))
-            from app.agent.run_meter import current_meter
             meter = current_meter()
             if meter is not None:
                 meter.record_edit(done['edit_match'])

@@ -75,15 +75,16 @@ class WebAsker:
 
 
 class DenyAsker:
-    """Immediately deny any tool call that asks for user confirmation (unattended runs, D-102)."""
+    """Immediately deny any tool call that asks for user confirmation (unattended runs, D-102), for the
+    whole task (D-147)."""
 
     async def ask(self, event: dict, *, rule: int | None = None, reason: str | None = None,
                   source: str | None = None) -> Decision:
         if reason == TAINTED:
             return Decision.deny('scheduled run cannot ask the user for confirmation; this task has read '
-                                 f'external content (from {source}) and this call would send data out')
+                                 f'external content (from {source}) and this call would send data out', final=True)
         suffix = f' (permission rule {rule})' if rule is not None else ''
-        return Decision.deny(f'scheduled run cannot ask the user for confirmation{suffix}', rule=rule)
+        return Decision.deny(f'scheduled run cannot ask the user for confirmation{suffix}', rule=rule, final=True)
 
 
 class ApprovalGate:
