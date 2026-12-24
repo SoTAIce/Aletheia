@@ -86,6 +86,20 @@ def hidden_tokens(reported, estimate) -> int | None:
     return reported - estimate
 
 
+def comparable_estimate(reported, estimate, tools_estimate) -> int | None:
+    """The estimate to compare with the report of a request whose tools were withheld (D-145).
+
+    Such a request still carries the tool definitions (for the prompt cache, D-057) with tool_choice
+    'none', and a provider may or may not count them. Any report between the messages alone and the
+    messages plus the tools is right, so the nearest number of that range is compared: inside it the
+    ratio is 1; below it only the messages count, so dropped content still shows; above it the whole
+    estimate counts, as in any other request."""
+    if type(estimate) is not int or type(reported) is not int or type(tools_estimate) is not int \
+            or reported < 0 or tools_estimate <= 0:
+        return estimate
+    return min(estimate, max(reported, estimate - tools_estimate))
+
+
 def _median(values) -> int | None:
     numbers = sorted(value for value in values if type(value) is int)
     if not numbers:

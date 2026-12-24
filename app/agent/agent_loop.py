@@ -608,6 +608,8 @@ class AgentLoopRunner:
                                               'the call did not complete')
                 calls.append(call)
                 results.append(result)
+                if result.success and self._effect(call.tool_name) != 'read':
+                    limit.progressed()       # replies cut before this no longer count as a row (D-146)
                 refs.extend(ref for ref in result.source_refs if ref not in refs)
                 view = {'success': result.success, 'content': result.content, 'error': result.error,
                         'source_refs': result.source_refs}

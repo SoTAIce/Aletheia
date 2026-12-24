@@ -107,7 +107,7 @@ D-088 个性化人设（[方案](persona_plan.md)，第一步，含默认选项�
 - 工具报错不带本机路径（D-130，[方案](tool_error_paths_plan.md)）：文件工具服务端的每个工具都经过 `_host_free`，系统错误改写成固定说明加模型传入的路径；git 的错误行和沙箱输出里的本机路径也去掉。新的文件工具要用 `create_server` 里的 `tool(...)` 注册。
 - 受保护路径不认别名（D-132、D-134，[方案](protected_alias_plan.md)）：写文件按真实文件名再查一次；沙箱不再盖住密钥，而是不挂载（`app/tools/sandbox/workspace_view.py`），工作目录里有密钥时用临时目录拼出 `/work`，运行后由宿主写回改动，没写回的列在结果末尾。
 - 读、列目录、搜索不透露看不到的路径是否存在（D-131，[方案](outside_path_probe_plan.md)）：都经过 `FileAccess._resolve_inside`，最后才查存在。
-- 输出写到上限时接着写（D-135，[方案](output_limit_plan.md)）：`app/agent/output_limit.py` 每次运行最多补救 2 次，回答由宿主拼接，写了一半的工具调用绝不执行；拼接或没写完的回答带 `long_reply` 标志并提示用户。
+- 输出写到上限时接着写（D-135，[方案](output_limit_plan.md)）：`app/agent/output_limit.py` 连续最多补救 2 次，整次运行最多 6 次（D-146），回答由宿主拼接，写了一半的工具调用绝不执行；拼接或没写完的回答带 `long_reply` 标志并提示用户。
 - 回答的标志从 `answered_by` 读（D-136，[方案](answer_flags_plan.md)）：它是写出最终回答的循环，外层执行器只传出它，不逐个转发标志；成员没做完时，汇报里有宿主写的 `note`。
 - 程序输出太长时留开头和结尾、省略中间（D-137，[方案](sandbox_output_plan.md)）：`app/tools/sandbox/output.py`；数据分析的包装脚本里有同样的一份，要一起改。
 - 覆盖已有文件前，这个循环必须看过它现在的全文（D-138，[方案](overwrite_guard_plan.md)）：记录在文件工具进程里（`app/tools/filesystem/read_record.py`），循环编号由宿主放在 `_meta` 里附带过去。
@@ -127,6 +127,7 @@ D-088 个性化人设（[方案](persona_plan.md)，第一步，含默认选项�
 - 服务时限（D-142，[方案](service_deadline_plan.md)）：Milvus 的每个请求都有时限（`MILVUS_TIMEOUT`，加载集合 60 秒），同时等连接的检索一起失败；模型客户端共用一份证书（`app/core/model_http.py`），任务开始时不再卡住后端。升级 `pymilvus` 时要跑 `tests/test_service_deadlines.py`。
 - 真实验证后的修正（D-143，[方案](live_findings_plan.md)）：`list_directory` 的说明告诉模型受保护的文件从不列出；知识库面板没读到来源时显示“正在读取来源…”；步骤名在网页和桌面客户端显示成中文（两处 `STEP_TITLES` 要一致）。团队模式在没有沙箱时交付的程序常常是错的，改提示词没有改善，仍待解决。
 - 团队写了代码却没有运行过时会说明（D-144，[方案](team_unrun_code_plan.md)）：回答下面显示“没有实际运行过”；没有沙箱时，网页、桌面客户端和命令行在选择团队模式时也提醒。这不提高正确率：不开沙箱时同一道题团队 5 次对 1 次，普通模式 5 次对 3 次，写代码最好开 `--sandbox`。
+- 续写时的误报和补救次数（D-145、D-146，[方案](limit_followups_plan.md)）：禁用工具的请求，服务商计不计工具定义都算正常，不再误报“部分请求可能被丢弃”；写到输出上限后，成功改动过就重新计连续次数。补救次数用真实模型验证过，误报那一项只有离线测试。
 - 建库跳过密钥文件和关闭的目录，检索移进线程（D-133，[方案](kb_secret_and_blocking_plan.md)）：筛选只在 `VectorIndexService.scan_files` 一处，切块前再查一次；旧块不自动删，只提示。检索、建关键词索引、载入精排、建客户端和首次导入都不占事件循环，取消和时限随时生效；Milvus 检索和读全库的时限用 `MILVUS_TIMEOUT`。没有用真实的 Milvus、嵌入接口和精排模型验证。
 - 跨会话搜索历史（D-109，[方案](session_search_plan.md)）：网页侧栏搜索框（`/api/search`）、命令行 `/search`、智能体只读工具 `search_conversations` / `read_conversation_turn`（只搜当前人设、不含当前会话，和长期记忆同一开关）。现场扫归档、不建索引；以后加删除或隐藏会话时必须同时让搜索搜不到。
 - 网页运行通知（D-108，[方案](run_notifications_plan.md)）：状态栏“通知”按钮（默认关，只对这个标签页有效），页面不在前台时，完成、等你回答、失败、等你确认四种事件发浏览器通知并改标题前缀；文字固定，不带模型内容。只覆盖当前会话正在跟踪的运行。

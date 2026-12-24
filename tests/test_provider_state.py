@@ -11,7 +11,7 @@ from openai.types.chat import ChatCompletion
 from app.agent import provider_state as ps
 from app.agent.openai_compatible_tool_calling_model import OpenAICompatibleToolCallingModel
 from app.agent.run_meter import RunMeter, metering
-from app.agent.step_models import ToolDefinition, UserMessage
+from app.agent.step_models import ToolDefinition, ToolsShownOnly, UserMessage
 from app.services.rag_context_builder import ContextBuilder
 
 
@@ -207,3 +207,104 @@ def test_the_bench_row_carries_the_hidden_median():
     # Results written before D-121 have no such key.
     old = usage_fields({'usage': {'provider': {'state': 'plain', 'ratios': [1.0]}}})
     assert old['provider_hidden_median'] is None
+
+
+# --- D-145: a request that shows its tools but withholds them; the provider may not count them ---------
+
+SHOWN = tuple(ToolDefinition(f'tool_{i}', 'What this tool does, at some length. ' * 6, {'type': 'object'})
+              for i in range(8))
+QUESTION = (UserMessage('Continue the answer. ' * 40),)
+
+
+def sizes():
+    """The host's own sizes of the request: everything, and the tool definitions alone."""
+    tools = OpenAICompatibleToolCallingModel._build_tool_payload(SHOWN)
+    messages = OpenAICompatibleToolCallingModel._build_message_payload(QUESTION)
+    return tuple(ContextBuilder.estimate_tokens(json.dumps(value, ensure_ascii=False))
+                 for value in ([tools, messages], tools))
+
+
+FULL, TOOLS = sizes()
+MESSAGES = FULL - TOOLS
+
+
+async def ask(*reported, tools=ToolsShownOnly(SHOWN), wrap=lambda model: model):
+    """One request per reported prompt size (None: no usage) through the real adapter."""
+    replies = list(reported)
+
+    def respond(request):
+        assert json.loads(request.content).get('tool_choice') == (
+            'none' if isinstance(tools, ToolsShownOnly) else None)
+        prompt = replies.pop(0)
+        usage = None if prompt is None else {'prompt_tokens': prompt, 'completion_tokens': 1,
+                                             'total_tokens': prompt + 1}
+        return httpx.Response(200, json=ChatCompletion(
+            id='t', created=0, model='m', object='chat.completion', usage=usage,
+            choices=[{'index': 0, 'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': 'ok'}}],
+        ).model_dump())
+
+    client = AsyncOpenAI(api_key='k', base_url='https://relay.test/v1', max_retries=0,
+                         http_client=httpx.AsyncClient(transport=httpx.MockTransport(respond)))
+    model = wrap(OpenAICompatibleToolCallingModel(client, 'm', max_retries=0))
+    meter = RunMeter()
+    with metering(meter):
+        for _ in reported:
+            await model.generate(QUESTION, tools)
+    return meter
+
+
+async def test_withheld_tools_the_provider_did_not_count_are_no_dropped_content():
+    assert MESSAGES / FULL < ps.DROPPED_BELOW                      # what used to give the warning
+    provider = (await ask(MESSAGES)).snapshot()['provider']
+    assert (provider['state'], provider['ratios'], provider['hidden']) == ('plain', [1.0], [0])
+    assert provider['anomaly'] is False and provider['notice'] is None
+
+
+async def test_withheld_tools_the_provider_counted_are_plain_too():
+    provider = (await ask(FULL, MESSAGES + TOOLS // 2)).snapshot()['provider']
+    assert (provider['states'], provider['ratios'], provider['notice']) == (['plain'], [1.0, 1.0], None)
+
+
+async def test_content_dropped_from_a_request_with_withheld_tools_is_still_flagged():
+    reported = int(MESSAGES * 0.6)
+    provider = (await ask(reported)).snapshot()['provider']
+    # Compared with the messages alone, since the tools may be missing from the report.
+    assert provider['ratios'] == [round(reported / MESSAGES, 2)] and provider['state'] == 'dropped'
+    assert provider['hidden'] == [reported - MESSAGES] and '少于本机发出的内容' in provider['notice']
+
+
+async def test_above_the_range_nothing_changes():
+    from app.services.request_fitter import calibration_for
+    meter = await ask(FULL + 5000)
+    provider = meter.snapshot()['provider']
+    assert meter.host_estimates == [FULL] and provider['ratios'] == [round((FULL + 5000) / FULL, 2)]
+    assert provider['hidden'] == [5000]
+    with metering(meter):
+        assert calibration_for(None) == 5000                       # the window calibration (D-122)
+
+
+async def test_a_request_that_may_call_its_tools_is_compared_as_before():
+    meter = await ask(MESSAGES, tools=SHOWN)
+    provider = meter.snapshot()['provider']
+    assert meter.host_estimates == [FULL] and provider['ratios'] == [round(MESSAGES / FULL, 2)]
+    assert provider['state'] == 'dropped' and '少于本机发出的内容' in provider['notice']
+
+
+async def test_withheld_tools_without_a_usage_report_are_unknown():
+    meter = await ask(None)
+    provider = meter.snapshot()['provider']
+    assert meter.host_estimates == [FULL] and meter.latest_hidden(None) is None
+    assert (provider['state'], provider['ratios'], provider['notice']) == ('unknown', [None], None)
+    assert ps.comparable_estimate(None, 900, 400) == 900 and ps.comparable_estimate(500, None, 400) is None
+
+
+async def test_the_trace_event_and_the_usage_agree_on_withheld_tools():
+    from app.agent.hooks import HookSet, HookedModel, using_hooks
+    events = []
+    observer = SimpleNamespace(observe=events.append)
+    with using_hooks(HookSet((observer,), ())):
+        meter = await ask(MESSAGES, wrap=HookedModel)
+    [after] = [e for e in events if e['type'] == 'after_model']
+    provider = meter.snapshot()['provider']
+    assert [after['provider_ratio']] == provider['ratios'] == [1.0]
+    assert after['provider_state'] == provider['state'] == 'plain' and after['host_estimate'] == MESSAGES

@@ -12,7 +12,7 @@ from app.agent.loop_run import LoopRun
 from app.agent.notices import NOTICES, answer_notices
 from app.agent.openai_compatible_tool_calling_model import OpenAICompatibleToolCallingModel
 from app.agent.output_contract import OutputContract
-from app.agent.output_limit import CONTINUE, MAX_REPAIRS, join
+from app.agent.output_limit import CONTINUE, MAX_REPAIRS, MAX_RUN_REPAIRS, join
 from app.agent.run_limits import RunLimits
 from app.agent.run_meter import RunMeter, metering
 from app.agent.runtime import FAILURE_MESSAGES
@@ -180,6 +180,72 @@ async def test_a_reply_with_nothing_visible_is_asked_for_again():
     assert result.content == 'Short.' and codes(result) == [] and 'shorter' in run.messages()[-1]['content']
 
 
+# ---- how often: twice in a row, six times in the run (D-146) ----
+
+def step(name='write_file', path='a.py', content='x'):
+    return reply(None, 'tool_calls', [(name, json.dumps({'path': path, 'content': content}))])
+
+
+def too_long():
+    return cut(None, [write(content=SECRET)])
+
+
+async def test_a_file_written_in_parts_may_hit_the_limit_after_every_part():
+    run = Run(too_long(), step(content='1'), too_long(), step('edit_file', content='2'),
+              too_long(), step('edit_file', content='3 '), reply('Done.'))
+    result = await run.result()
+    assert result.status.value == 'completed' and result.content == 'Done.' and codes(result) == []
+    assert [d[2] for d in run.done] == ['1', '2', '3 ']              # and never the cut call
+
+
+async def test_three_cut_replies_in_a_row_still_fail():
+    run = Run(*[too_long() for _ in range(3)], reply('not asked for'))
+    result = await run.result()
+    assert result.failure_kind == 'output_limit' and len(run.provider.sent) == MAX_REPAIRS + 1
+    # Progress starts a new row, which ends after as many.
+    run = Run(too_long(), step(), *[too_long() for _ in range(3)], reply('not asked for'))
+    result = await run.result()
+    assert result.failure_kind == 'output_limit' and len(run.provider.sent) == 5 and len(run.done) == 1
+
+
+@pytest.mark.parametrize('between', ['read', 'todo', 'failed write'])
+async def test_only_a_successful_change_counts_as_progress(between):
+    def other(n):
+        if between == 'todo':
+            items = [{'content': 'x' * n, 'status': 'pending'}]
+            return reply(None, 'tool_calls', [('todo', json.dumps({'items': items}))])
+        return step('read_file' if between == 'read' else 'write_file', 'b' * n)
+    run = Run(too_long(), other(1), too_long(), other(2), too_long(), reply('not asked for'))
+    if between == 'failed write':
+        async def refuse(args):
+            run.done.append('refused')
+            return ToolOutput(False, '', error='refused')
+        run.run._registry.get('write_file').invoke = refuse
+    result = await run.result()
+    assert result.status.value == 'failed' and result.failure_kind == 'output_limit'
+    assert len(run.provider.sent) == 5 and len(run.done) == (0 if between == 'todo' else 2)
+
+
+async def test_progress_does_not_lift_the_limit_of_the_run():
+    parts = [turn for n in range(1, 9) for turn in (too_long(), step(content='x' * n))]
+    run = Run(*parts, reply('not asked for'))
+    result = await run.result()
+    assert result.status.value == 'failed' and result.failure_kind == 'output_limit'
+    assert MAX_RUN_REPAIRS == 6 and len(run.done) == 6 and len(run.provider.sent) == 13
+
+
+async def test_a_long_answer_after_a_file_written_in_parts_is_continued():
+    written = (too_long(), step(content='1'), too_long(), step(content='22'))
+    run = Run(*written, cut('one '), cut('two '), reply('three'))
+    result = await run.result()
+    assert result.content == 'one two three' and codes(result) == ['long_reply.joined']
+    # With five repairs used, only one is left for the answer.
+    more = [turn for n in range(3, 6) for turn in (too_long(), step(content='3' * n))]
+    run = Run(*written, *more, cut('one '), cut('two '), reply('not asked for'))
+    result = await run.result()
+    assert result.content == 'one two' and codes(result) == ['long_reply.unfinished'] and len(run.done) == 5
+
+
 # ---- with the other repairs and limits ----
 
 async def test_a_cut_reply_during_citation_repair_delivers_the_flagged_answer():
@@ -257,6 +323,6 @@ def test_parts_are_joined_exactly(first, second, whole):
 
 def test_the_limit_is_shown_and_the_notes_are_host_text():
     rows = {name: value for _, name, value in RunLimits.current().rows()}
-    assert rows['单次输出上限（CONTEXT_OUTPUT_TOKENS）'].endswith(' 令牌') and rows['写到输出上限后最多补救'] == '2 次'
+    assert rows['单次输出上限（CONTEXT_OUTPUT_TOKENS）'].endswith(' 令牌') and rows['写到输出上限后最多补救'] == '连续 2 次，整次运行 6 次'
     assert answer_notices({'long_reply': 'joined'}) == [{'code': 'long_reply.joined', 'text': NOTICES['long_reply.joined']}]
     assert answer_notices({'long_reply': 'other'}) == answer_notices({'long_reply': True}) == []

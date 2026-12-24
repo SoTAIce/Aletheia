@@ -108,11 +108,14 @@ class RunMeter:
 
     def record(self, usage, shared_prefix: float | None = None, model: str | None = None,
                host_estimate: int | None = None, requested_model: str | None = None,
-               profile=None, purpose: str | None = None) -> None:
+               profile=None, purpose: str | None = None, withheld_tools_estimate: int | None = None) -> None:
         """Add one provider call; usage is the provider's usage object, or None; model is the
         model name the response reported; host_estimate and requested_model describe what the
         host sent (provider-state-001); profile is the ModelProfile of the model (stage 4d-2);
-        purpose is the label the call ran under, by default the current one (cost-measurement)."""
+        purpose is the label the call ran under, by default the current one (cost-measurement);
+        withheld_tools_estimate is the part of host_estimate for tools the request showed but did
+        not let the model call, which the provider may not count (D-145)."""
+        from app.agent.provider_state import comparable_estimate
         self.model_calls += 1
         name = getattr(profile, 'name', None)
         if not isinstance(name, str):
@@ -132,6 +135,7 @@ class RunMeter:
             if name is not None:
                 self.call_log[-1]['profile'] = name
             self.response_models.append(_model_name(model))
+            host_estimate = comparable_estimate(prompt, host_estimate, withheld_tools_estimate)
             self.host_estimates.append(host_estimate if type(host_estimate) is int and host_estimate > 0 else None)
             self.requested_models.append(_model_name(requested_model))
             self.accepted_models.append(tuple(getattr(profile, 'accepted_models', ()) or ()))
@@ -436,7 +440,8 @@ def usage_tokens(usage) -> tuple:
 
 def record_model_call(usage, shared_prefix: float | None = None, model: str | None = None,
                       host_estimate: int | None = None, requested_model: str | None = None,
-                      profile=None) -> None:
+                      profile=None, withheld_tools_estimate: int | None = None) -> None:
     meter = _current.get()
     if meter is not None:
-        meter.record(usage, shared_prefix, model, host_estimate, requested_model, profile)
+        meter.record(usage, shared_prefix, model, host_estimate, requested_model, profile,
+                     withheld_tools_estimate=withheld_tools_estimate)

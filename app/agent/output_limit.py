@@ -1,6 +1,7 @@
 """Going on after a reply that hit the output limit (D-135, docs/output_limit_plan.md).
 
-A cut reply used to end the whole task. Now the loop asks again, MAX_REPAIRS times per run:
+A cut reply used to end the whole task. Now the loop asks again, MAX_REPAIRS times in a
+row and MAX_RUN_REPAIRS times per run; a successful tool call other than a read starts the row anew (D-146):
 - an answer is continued where it stopped, without tools, and the host joins the parts;
 - a cut tool call never runs (some providers close its JSON, so it can look complete): the model is
   told to split the content over several calls;
@@ -16,7 +17,8 @@ from app.agent.step_models import ModelTurn, SystemMessage
 from app.agent.tool_calling_model import (ModelContextOverflowError, ModelOutputLimitError, ModelResponseError,
                                           ModelSubstitutedError)
 
-MAX_REPAIRS = 2
+MAX_REPAIRS = 2                          # in a row, without progress in between
+MAX_RUN_REPAIRS = 6                      # in the whole run, never reset, so progress cannot buy endless retries
 MIN_OVERLAP, MAX_OVERLAP = 20, 2000      # characters repeated at a seam that are dropped
 
 CONTINUE = ('HOST: your previous reply reached the output limit and was cut off. Continue it exactly where it '
@@ -49,10 +51,15 @@ class OutputLimitRepair:
     """The cut replies of one AgentLoopRunner.run call."""
 
     def __init__(self) -> None:
-        self.used = 0
+        self.row = 0                         # repairs since the last progress
+        self.used = 0                        # repairs of the whole run
         self.text = ''                       # the answer so far, while it is being continued
         self._mark = 0                       # where its parts start in the loop's messages
         self._flags: dict[str, str] = {}     # answer text -> 'joined' or 'unfinished'
+
+    def progressed(self) -> None:
+        """A tool call that is not a read succeeded: the work moved on, so the row starts anew."""
+        self.row = 0
 
     def ends(self, error) -> bool:
         """Whether this error only stops the continuation, so the text so far can still be delivered."""
@@ -66,8 +73,9 @@ class OutputLimitRepair:
             if not self.text:
                 self._mark = len(messages)
             self.text = join(self.text, error.partial_text)
-        if self.used >= MAX_REPAIRS:
+        if self.row >= MAX_REPAIRS or self.used >= MAX_RUN_REPAIRS:
             return False
+        self.row += 1
         self.used += 1
         if error.partial_text is not None:
             messages.append(ModelTurn(error.partial_text).to_assistant_message())

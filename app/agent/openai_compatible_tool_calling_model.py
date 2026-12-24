@@ -155,6 +155,7 @@ class OpenAICompatibleToolCallingModel:
         # same way (a provider prompt cache can only reuse a shared start; D-056).
         self._previous_request: str | None = None
         self._host_estimate: int | None = None
+        self._withheld_tools_estimate: int | None = None
         # The ModelProfile this model was built from (stage 4d-2): usage is booked to it. None for
         # a model built directly; such calls are booked as before.
         self.profile = None
@@ -250,6 +251,11 @@ class OpenAICompatibleToolCallingModel:
         # The host's own size of this request, for the provider state (provider-state-001).
         from app.services.rag_context_builder import ContextBuilder
         self._host_estimate = ContextBuilder.estimate_tokens(current)
+        # The tool definitions' part of it, only when they are shown but not callable: the provider
+        # may leave them out of its count (D-145).
+        self._withheld_tools_estimate = (
+            ContextBuilder.estimate_tokens(json.dumps(request_kwargs.get("tools"), ensure_ascii=False, default=str))
+            if request_kwargs.get("tool_choice") == "none" else None)
         previous, self._previous_request = self._previous_request, current
         if not previous:
             return None
@@ -270,7 +276,8 @@ class OpenAICompatibleToolCallingModel:
                 raise
             reported_model = getattr(raw_response, 'model', None)
             record_model_call(getattr(raw_response, 'usage', None), shared, reported_model,
-                              self._host_estimate, self._model, profile=self.profile)
+                              self._host_estimate, self._model, profile=self.profile,
+                              withheld_tools_estimate=self._withheld_tools_estimate)
         except APIResponseValidationError as exc:
             raise _retryable(ModelResponseError("provider returned an invalid response")) from exc
         except APITimeoutError as exc:
