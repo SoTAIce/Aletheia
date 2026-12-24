@@ -2240,6 +2240,17 @@
         "output-limit-001"
       ],
       "evidence": "Plan and acceptance by the main session, code and tests by a child session, 2026-12-23 (plan section 6 approved as recommended). main 9d901ce, pushed. 3321 passed 32 skipped; 13 deliberate mutations by the child session and 4 by the main session all caught; fixtures unchanged; GitHub run 51499020652 green. Live (direct qwen3.8-flash, output limit 700, two tasks, 113,310 tokens): a file written in parts went on after three cut replies; the long answer never reached a continuation, so D-145 is verified offline only. Both tasks stopped at the per-task token cap set for the test."
+    },
+    {
+      "id": "unanswered-calls-001",
+      "name": "Say when nobody can approve a call, and wrap up after three refused rounds",
+      "description": "D-147, docs/unanswered_calls_plan.md: when nobody can answer a confirmation (no asker, a scheduled run, terminal input at its end) the refusal says it is final for this task; three rounds in a row with only such refusals withhold the tools and the model answers with what it has (cut_short refused); the answer carries a notice that says how to allow the call. The D-118 protection is unchanged.",
+      "status": "done",
+      "dependencies": [
+        "injection-taint-001",
+        "limit-followups-001"
+      ],
+      "evidence": "Plan and acceptance by the main session, code and tests by a child session, 2026-12-23 to 2026-12-24 (plan section 6 approved as recommended). main 2d0ac93, pushed. 3370 passed 32 skipped; 33 deliberate mutations by the child session and 5 by the main session all caught; GitHub run 51563594902 green. init.ps1 returned 1 once during acceptance, cause unknown because the log was deleted; two later runs passed. Live (direct qwen3.8-flash, three runs, 26,765 tokens): the model never searched, so D-147 is verified offline only; the same runs verified D-145 live (six requests, ratios 0.83 to 0.91, no false warning)."
     }
   ],
   "cleanup_2026_11_04": {
