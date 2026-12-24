@@ -2229,6 +2229,17 @@
         "answer-flags-001"
       ],
       "evidence": "Implemented by Claude 2026-12-23 (plan section 7 approved as recommended). main 800ec31, pushed. 3307 passed 32 skipped; 15 deliberate mutations: 14 caught at first, all after one test was added; page checked in a browser; team_delivery.json rewritten offline, responses unchanged; live comparison: single mode without a sandbox 3 of 5 correct (87,706 tokens), so the hint does not recommend it; GitHub run 51326207776 green. Not verified: the note in a live team run, the desktop client window. Does not make the code more often correct."
+    },
+    {
+      "id": "limit-followups-001",
+      "name": "No false dropped-content warning, and repairs after the output limit that follow progress",
+      "description": "D-145 and D-146, docs/limit_followups_plan.md: a request that shows its tools but withholds them is compared with the range from the messages alone to the messages plus the tools, since a provider may or may not count the tool definitions; repairs after the output limit are two in a row and six per run, and a successful tool call other than a read starts the row anew. Nothing sent to the model changed.",
+      "status": "done",
+      "dependencies": [
+        "live-findings-001",
+        "output-limit-001"
+      ],
+      "evidence": "Plan and acceptance by the main session, code and tests by a child session, 2026-12-23 (plan section 6 approved as recommended). main 9d901ce, pushed. 3321 passed 32 skipped; 13 deliberate mutations by the child session and 4 by the main session all caught; fixtures unchanged; GitHub run 51499020652 green. Live (direct qwen3.8-flash, output limit 700, two tasks, 113,310 tokens): a file written in parts went on after three cut replies; the long answer never reached a continuation, so D-145 is verified offline only. Both tasks stopped at the per-task token cap set for the test."
     }
   ],
   "cleanup_2026_11_04": {
