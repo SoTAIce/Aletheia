@@ -86,7 +86,8 @@ class RunMeter:
     contract_repairs: int | None = None
     # Permission rule counts (D-094): None when no permission rules were active, else {'denied', 'asked'}.
     permissions: dict | None = None
-    # Final answer JSON envelope counts (D-115): None when none occurred, else {'unwrapped', 'hollow', 'reminded'} plus 'echo' once one happened (D-119).
+    # Final answer JSON envelope counts (D-115): None when none occurred, else {'unwrapped', 'hollow', 'reminded'}
+    # plus 'echo' (D-119), 'kept' (D-125) and 'echo_cut' (D-148) once one happened.
     answer_envelopes: dict | None = None
     # edit_file outcomes (D-120): None until edit_file ran, else {'exact', 'relaxed', 'not_found', 'multiple'}.
     edits: dict | None = None
@@ -218,11 +219,11 @@ class RunMeter:
             self.edits[key] += 1
 
     def record_envelope(self, result: str) -> None:
-        if result not in ('unwrapped', 'hollow', 'reminded', 'echo', 'kept'):
+        if result not in ('unwrapped', 'hollow', 'reminded', 'echo', 'kept', 'echo_cut'):
             return
         if self.answer_envelopes is None:
             self.answer_envelopes = {'unwrapped': 0, 'hollow': 0, 'reminded': 0}
-        # 'echo' (D-119) and 'kept' (D-125) appear only once one happened.
+        # 'echo' (D-119), 'kept' (D-125) and 'echo_cut' (D-148) appear only once one happened.
         self.answer_envelopes[result] = self.answer_envelopes.get(result, 0) + 1
 
     def tag_calls_since(self, index: int, requested: list[str]) -> None:

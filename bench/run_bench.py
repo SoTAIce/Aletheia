@@ -20,8 +20,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from bench.graders import (extract_code, grade_answer_json, grade_html_todo, grade_python, json_objects, last_block,
-                           split_cli_output, summarize)
+from bench.graders import (GRADING, extract_code, grade_answer_json, grade_html_todo, grade_python, json_objects,
+                           last_block, split_cli_output, summarize)
 
 BENCH = Path(__file__).resolve().parent
 REPO = BENCH.parent
@@ -712,8 +712,8 @@ def main(argv=None):
         for path in _pycache_dirs() - before:
             _rmtree(path)
     by_split = split_summary(rows)
-    report = {'plan': plan, 'providers': providers(), 'headline': headline(rows, by_split), 'rows': rows,
-              'summary': summary(rows),
+    report = {'plan': plan, 'grading': GRADING, 'providers': providers(),
+              'headline': headline(rows, by_split), 'rows': rows, 'summary': summary(rows),
               'by_split': by_split, 'by_provider_state': state_summary(rows),
               'provider_state_counts': provider_state_counts(rows),
               'response_model_counts': response_model_counts(rows),

@@ -99,6 +99,12 @@ class OutputLimitRepair:
         self._flags[text.strip()] = flag
         return ModelTurn(text)
 
+    def carry(self, before: str, after: str) -> None:
+        """The host cut something off an answer (D-148): what is left keeps the answer's flag."""
+        flag = self.flag(before)
+        if flag is not None:
+            self._flags[after.strip()] = flag
+
     def flag(self, answer: str) -> str | None:
         """'joined', 'unfinished' or None for the accepted answer."""
         return self._flags.get(answer.strip())

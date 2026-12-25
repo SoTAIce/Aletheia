@@ -58,6 +58,12 @@ def load_report(path):
     return report
 
 
+def _grading(report):
+    """The version of the grading rules (D-149): 1 when the report does not say, '?' when it is no number."""
+    value = report.get('grading', 1)
+    return value if type(value) is int else '?'
+
+
 def pick_mode(report, mode, side):
     modes = sorted({row['mode'] for row in report['rows']})
     if not modes:
@@ -241,6 +247,9 @@ def compare(report_a, report_b, mode_a=None, mode_b=None, target=0.10, seed=0,
         warnings.append('两边的服务商状态分布不同，结果可能受中转站影响，不宜直接比较（D-079）。')
     if report_a.get('providers') != report_b.get('providers'):
         warnings.append('两份报告用的服务商不同（档案、主机、模型或回答修正开关），不能直接比较（D-128）。')
+    if _grading(report_a) != _grading(report_b):
+        warnings.append(f'两份报告的评分规则版本不同（A：{_grading(report_a)}；B：{_grading(report_b)}），'
+                        '同样的回答分数也可能不同，不能直接比较（D-149）。')
     runs_a = {len(a['by_task'][t]['all']) for t in common}
     runs_b = {len(b['by_task'][t]['all']) for t in common}
     same_runs = runs_a == runs_b and len(runs_a) == 1

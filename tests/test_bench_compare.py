@@ -250,6 +250,21 @@ def test_different_providers_warn():
     assert not any('relay.test' in line for line in compare(a, b)['lines'])
 
 
+# D-149: other grading rules give the same answers other scores.
+def test_different_grading_rules_warn():
+    old = report({'t1': 1, 't2': 0})                       # before the field: version 1
+    new = {**report({'t1': 1, 't2': 0}), 'grading': 2}
+
+    def warned(a, b):
+        return [w for w in compare(a, b)['warnings'] if '评分规则' in w]
+    [text] = warned(old, new)
+    assert 'A：1；B：2' in text and 'D-149' in text
+    assert any(line == '注意：' + text for line in compare(old, new)['lines'])
+    assert not warned(new, new) and not warned(old, old) and not warned(old, {**old, 'grading': 1})
+    [text] = warned({**old, 'grading': '<b>SECRET</b>'}, new)
+    assert 'SECRET' not in text and 'A：?；B：2' in text
+
+
 def test_the_report_names_hosts_only():
     from app.config import Settings
     from bench.run_bench import providers

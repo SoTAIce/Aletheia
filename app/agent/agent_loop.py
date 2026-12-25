@@ -22,6 +22,7 @@ from app.agent.step_models import (
     ModelTurn, StepExecutionContext, StepOutcome, StepRunOutput, SystemMessage, ToolCall, ToolDefinition,
     ToolMessage, ToolResult, ToolsShownOnly, UserMessage, TOOL_LIST_SOURCE, CONTEXT_FIELDS,
 )
+from app.agent.answer_repairs import cut_leading_echo
 from app.agent.loop_finish import FinishPipeline, Retry
 from app.agent.loop_stall import STALL_REMINDER, STALL_WRAP_UP, UNCHANGED_FIELD, StallWatch, unchanged_note
 from app.agent.output_limit import OutputLimitRepair
@@ -486,6 +487,12 @@ class AgentLoopRunner:
                 turn = limit.unfinished(messages) if turn.tool_calls else limit.whole(turn.content, messages)
 
             if not turn.tool_calls:
+                body = cut_leading_echo(turn.content or '', context)
+                if body is not None:
+                    # The host's own task context in front of the answer is never delivered or kept (D-148).
+                    self._envelope_event('echo_cut')
+                    limit.carry(turn.content, body)
+                    turn = ModelTurn(body)
                 verdict = await finish.check(turn, refs=refs, request_tools=request_tools, tools=tools,
                                              results=results, spent=spent)
                 if isinstance(verdict, Retry):

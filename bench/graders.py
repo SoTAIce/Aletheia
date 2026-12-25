@@ -17,6 +17,10 @@ import tempfile
 from html.parser import HTMLParser
 from pathlib import Path
 
+# Which rules graded a report (its 'grading' field, D-149). Raise it when the same answer can get
+# another score; reports without the field were graded by version 1.
+GRADING = 2
+
 _TRAILER = re.compile(r'\n*Status: (\w+); executions: (\d+); replans: (\d+)\s*$')
 _FENCE = re.compile(r'^\s*```[\w-]*[^\n]*\n(.*?)\n?```\s*$', re.S)
 
@@ -84,13 +88,38 @@ def html_behaviour(html: str, timeout: float = 60.0) -> dict | None:
     return {name: checks[name] is True for name in BEHAVIOUR_CHECKS}
 
 
+# What the static todo_html check accepts (D-149). It only looks for the words: whether they are used
+# on the right element is for the browser checks.
+_ENTER = re.compile(r'[\'"]Enter[\'"]|keyCode\s*===?\s*13')
+_FORM = re.compile(r'<form[\s>]', re.I)
+_SUBMIT = re.compile(r'addEventListener\(\s*[\'"`]submit[\'"`]|\bonsubmit\s*=(?!=)', re.I)
+_SPACES = r'(?:\\s|\[\\s[^\]]*\])[+*]'
+_HEAD, _TAIL = rf'(?:\^{_SPACES}|\((?:\?:)?\^{_SPACES}\))', rf'(?:{_SPACES}\$|\((?:\?:)?{_SPACES}\$\))'
+_EMPTY = r'\s*,\s*([\'"`])\1\s*\)'
+_REPLACE = r'\.replace(?:All)?\(\s*/'
+_TRIM_BOTH = re.compile(rf'{_REPLACE}\(?(?:{_HEAD}\|{_TAIL}|{_TAIL}\|{_HEAD})\)?/[a-z]*g[a-z]*{_EMPTY}')
+_TRIM_HEAD = re.compile(rf'{_REPLACE}{_HEAD}/[a-z]*{_EMPTY}')
+_TRIM_TAIL = re.compile(rf'{_REPLACE}{_TAIL}/[a-z]*{_EMPTY}')
+
+
+def _adds_on_enter(html: str) -> bool:
+    """A key check for Enter, or a <form> with a submit handler (Enter in its input submits it)."""
+    return bool(_ENTER.search(html) or (_FORM.search(html) and _SUBMIT.search(html)))
+
+
+def _trims(html: str) -> bool:
+    """.trim(), or regex replacements that remove the white space at both ends."""
+    return bool('.trim()' in html or _TRIM_BOTH.search(html)
+                or (_TRIM_HEAD.search(html) and _TRIM_TAIL.search(html)))
+
+
 def grade_html_todo(html: str, browser: bool = False) -> dict:
     """Checks for bench/tasks/todo_html/spec.md.
 
     Static checks look at the source. With browser=True and a browser available, the page is also
     operated (typing, Enter, the button, checkbox, filters, reload, delete, 375 px width), and those
-    results replace the static enter_key_and_trim, which refused correct pages that add on Enter
-    through a <form> submit (deliverable-quality-001). Without a browser the static check stays.
+    results replace the static enter_key_and_trim, which only looks at the text and knows a few
+    spellings (deliverable-quality-001, D-149). Without a browser the static check stays.
     """
     html = strip_fence(html)
     parser = _Collector()
@@ -112,7 +141,7 @@ def grade_html_todo(html: str, browser: bool = False) -> dict:
         'three_filters': {'all', 'active', 'completed'} <= parser.filters,
         'item_and_delete_classes': 'todo-item' in html and 'delete-btn' in html,
         'checkbox_and_strikethrough': 'checkbox' in html and 'line-through' in html,
-        'enter_key_and_trim': bool(re.search(r'[\'"]Enter[\'"]|keyCode\s*===?\s*13', html)) and '.trim()' in html,
+        'enter_key_and_trim': _adds_on_enter(html) and _trims(html),
         'localstorage_todos_key': all(_uses_todos_key(html, op) for op in ('getItem', 'setItem')),
         'viewport_meta': viewport,
     }
@@ -166,7 +195,9 @@ def extract_code(text: str, kind: str) -> str:
     return text
 
 
-_ALLOWED_IMPORTS ={'re', 'math', 'typing', 'dataclasses', 'collections', 'functools', 'itertools', 'string'}
+# __future__ only switches language features on and brings no capability (D-149); the task texts do not name it.
+_ALLOWED_IMPORTS = {'re', 'math', 'typing', 'dataclasses', 'collections', 'functools', 'itertools', 'string',
+                    '__future__'}
 _BANNED_NAMES = {'open', 'exec', 'eval', 'compile', '__import__', 'input', 'breakpoint'}
 _ALLOWED_DUNDERS = {
     '__init__', '__name__', '__repr__', '__eq__', '__all__',
@@ -208,6 +239,7 @@ import importlib.util, json, sys
 def load(name, path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module      # @dataclass looks its module up here when annotations are strings
     spec.loader.exec_module(module)
     return module
 

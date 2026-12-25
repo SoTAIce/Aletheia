@@ -125,6 +125,8 @@ def test_python_grader_fails_the_shipped_buggy_inventory():
 @pytest.mark.parametrize('code, reason', [
     ('import os\n', 'forbidden_import'),
     ('from subprocess import run\n', 'forbidden_import'),
+    ('from __future__ import annotations\nimport os\n', 'forbidden_import'),
+    ('from __future__ import annotations\nimport subprocess\n', 'forbidden_import'),
     ('open("x")\n', 'forbidden_name'),
     ('().__class__.__bases__\n', 'forbidden_attribute'),
     ('def f(:\n', 'syntax_error'),
@@ -152,6 +154,20 @@ def test_static_guard_allows_harmless_data_model_names():
 
 def test_static_guard_allows_plain_re_code():
     assert static_guard(PARSE_DURATION) is None
+
+
+def test_future_imports_are_allowed_and_graded_like_the_same_code_without():
+    """Correct merge_intervals and semver_compare answers were refused for this line (D-149)."""
+    code = 'from __future__ import annotations\n' + PARSE_DURATION
+    assert static_guard(code) is None
+    assert summarize(grade_python(code, TASKS / 'parse_duration' / 'checker.py')) == (21, 21, True)
+
+
+def test_a_dataclass_with_string_annotations_loads():
+    # dataclasses looks the module up in sys.modules, so the harness has to register it.
+    code = ('from __future__ import annotations\nfrom dataclasses import dataclass, field\n\n\n'
+            '@dataclass\nclass _Stock:\n    items: dict = field(default_factory=dict)\n\n' + FIXED_INVENTORY)
+    assert summarize(grade_python(code, TASKS / 'fix_inventory' / 'checker.py')) == (16, 16, True)
 
 
 def test_runner_requires_confirmation_and_caps_runs(capsys, monkeypatch):
@@ -228,9 +244,57 @@ def test_without_a_browser_the_static_checks_stay(monkeypatch):
     assert 'enter_key_and_trim' in checks and not set(BEHAVIOUR_CHECKS) & set(checks)
 
 
+def test_the_reference_page_passes_the_text_check():
+    # It adds on Enter through a form submit, which the text check refused before D-149.
+    assert summarize(grade_html_todo(_REFERENCE)) == (11, 11, True)
+    assert grade_html_todo(_REFERENCE.replace('.trim()', ''))['enter_key_and_trim'] is False
+
+
+_KEYDOWN = 'document.getElementById("new-todo").addEventListener("keydown", e => { if (e.key === "Enter") add(); });'
+_FORM = '<form id="f"><input id="new-todo"></form>'
+
+
+@pytest.mark.parametrize('field, handler, accepted', [
+    (_FORM, 'f.addEventListener("submit", add);', True),
+    (_FORM, "f.addEventListener( 'submit', add);", True),
+    (_FORM, 'f.onsubmit = add;', True),
+    ('<form onsubmit="add(); return false"><input id="new-todo"></form>', '', True),
+    ('<input id="new-todo">', 'input.onkeydown = e => { if (e.keyCode === 13) add(); };', True),
+    (_FORM, '', False),                                                    # a form nobody listens to
+    (_FORM, 'f.addEventListener("click", add);', False),
+    ('<input id="new-todo">', 'x.addEventListener("submit", add);', False),      # no form
+    ('<input id="new-todo">', '', False),
+])
+def test_text_check_accepts_equal_ways_to_add_on_enter(field, handler, accepted):
+    assert GOOD_HTML.count(_KEYDOWN) == GOOD_HTML.count('<input id="new-todo">') == 1
+    html = GOOD_HTML.replace('<input id="new-todo">', field).replace(_KEYDOWN, handler)
+    assert grade_html_todo(html)['enter_key_and_trim'] is accepted
+
+
+@pytest.mark.parametrize('call, accepted', [
+    (r".replace(/^\s+|\s+$/g, '')", True),
+    (r'.replace(/^\s+|\s+$/g, "")', True),
+    (r".replace(/^\s*|\s*$/gm, '')", True),
+    (r".replace(/\s+$|^\s+/g, '')", True),
+    (r".replace(/(^\s+)|(\s+$)/g,'')", True),
+    (r".replace(/(^\s+|\s+$)/g, '')", True),
+    (r".replace(/^[\s\uFEFF\xA0]+|[\s\uFEFF\xA0]+$/g, '')", True),
+    (r".replaceAll(/^\s+|\s+$/g, '')", True),
+    (r".replace(/^\s+/, '').replace(/\s+$/, '')", True),
+    ('', False),
+    (r".replace(/^\s+|\s+$/, '')", False),                               # without g only one end
+    (r".replace(/^\s+/, '')", False),
+    (r".replace(/\s+$/g, '')", False),
+    (r".replace(/^\s+|\s+$/g, ' ')", False),                             # not removed
+    (r".replace(/\s+/g, ' ')", False),
+])
+def test_text_check_accepts_equal_ways_to_trim(call, accepted):
+    assert GOOD_HTML.count('.trim()') == 1
+    assert grade_html_todo(GOOD_HTML.replace('.trim()', call))['enter_key_and_trim'] is accepted
+
+
 @browser
-def test_a_correct_form_submit_page_passes_in_the_browser_but_not_the_old_text_check():
-    assert grade_html_todo(_REFERENCE)['enter_key_and_trim'] is False      # the old false failure
+def test_a_correct_form_submit_page_passes_in_the_browser():
     assert _failed(_REFERENCE) == set()
     assert set(BEHAVIOUR_CHECKS) <= set(grade_html_todo(_REFERENCE, browser=True))
 

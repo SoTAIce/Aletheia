@@ -148,6 +148,26 @@ async def test_only_the_joined_answer_stays_in_the_history():
     assert history == ['See [ref:9].'] and CONTINUE not in [m['content'] for m in run.messages()]
 
 
+# The task context in front of the answer (D-148); Run's goal is fixed, so its copy can be scripted.
+ECHO = json.dumps({'active_goal': 'write a long module', 'constraints': []}) + '\n\n'
+
+
+@pytest.mark.parametrize('replies, content, flag', [
+    ((cut(ECHO + 'one '), reply('two')), 'one two', 'joined'),
+    ((cut(ECHO[:30]), reply(ECHO[30:] + 'all of it')), 'all of it', 'joined'),        # cut inside the context
+    ((cut(ECHO + 'one '), cut('two '), cut('three')), 'one two three', 'unfinished'),
+])
+async def test_the_flag_stays_when_the_task_context_is_cut_off(replies, content, flag):
+    result = await Run(*replies).result()
+    assert result.content == content and codes(result) == ['long_reply.' + flag]
+    assert result.usage['answer_envelope']['echo_cut'] == 1
+
+
+async def test_a_whole_answer_behind_the_task_context_gets_no_flag():
+    result = await Run(reply(ECHO + 'all of it')).result()
+    assert result.content == 'all of it' and codes(result) == [] and 'long_reply' not in result.usage
+
+
 # ---- a tool call cut half way ----
 
 async def test_a_cut_tool_call_never_runs_and_is_split():

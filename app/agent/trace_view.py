@@ -239,7 +239,8 @@ _CITATION_TEXT = {'pass': '引用编号核对通过', 'repair': '发现无效引
                   'flagged': '改写后仍有无效引用编号，已标出'}
 _EDIT_TEXT = {'trailing_space': '宽容：行尾空白', 'indent': '宽容：缩进', 'unicode': '宽容：引号和空格',
               'not_found': '找不到原文', 'multiple': '出现多处'}
-_ENVELOPE_TEXT = {'unwrapped': '拆开', 'hollow': '空壳', 'reminded': '提醒', 'echo': '回声', 'kept': '照收 JSON'}
+_ENVELOPE_TEXT = {'unwrapped': '拆开', 'hollow': '空壳', 'reminded': '提醒', 'echo': '回声', 'kept': '照收 JSON',
+                  'echo_cut': '去掉回声'}
 _PROVIDER_TEXT = {'dropped': '内容可能被丢弃', 'plain': '与发出的相当', 'padded': '服务商加了少量内容',
                   'heavy': '服务商加了大量内容', 'unknown': '未知'}
 _STATUS_TEXT = {'failed': '失败', 'error': '出错', 'denied': '被拒绝', 'unfinished': '未结束', 'blocked': '等待回答'}

@@ -155,3 +155,15 @@ def test_provider_state_counts():
     rows = [_row('a', True), _row('a', True, state='plain'), _row('a', True, state='weird'),
             {'task': 'a', 'mode': 'single', 'passed': True}]
     assert provider_state_counts(rows) == {'dropped': 0, 'plain': 1, 'padded': 0, 'heavy': 1, 'unknown': 2}
+
+
+# ---- the report header ----
+
+def test_the_report_names_the_grading_rules(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(run_bench, 'launch_agent', _launch(_record()))
+    monkeypatch.setattr(run_bench, 'providers', lambda: [])
+    out = tmp_path / 'report.json'
+    assert run_bench.main(['--tasks', 'billing_qa', '--modes', 'single', '--confirm-live', '--out', str(out)]) == 0
+    saved = json.loads(out.read_text(encoding='utf-8'))
+    assert saved['grading'] == run_bench.GRADING == 2 and json.loads(capsys.readouterr().out) == saved
+    assert len(saved['rows']) == 1 and saved['rows'][0]['passed'] is True

@@ -1,6 +1,7 @@
 """The finish checks of the single loop, in order (D-127, docs/finish_pipeline_plan.md).
 
-When the model replies without tool calls, AgentLoopRunner hands the reply to FinishPipeline.check.
+When the model replies without tool calls, AgentLoopRunner hands the reply to FinishPipeline.check,
+without the copy of the task context it may start with (D-148, answer_repairs.cut_leading_echo).
 The reply passes these checks in order; each either lets it through (possibly changed), asks the
 model to try again once (Retry), accepts it (Accept) or fails the step by raising:
 

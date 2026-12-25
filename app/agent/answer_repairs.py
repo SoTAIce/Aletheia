@@ -1,5 +1,8 @@
 """How the loop's finish checks read a final reply that is not plain text (D-128).
 
+Before those checks the loop cuts a copy of the host's task context off the front of an answer
+(D-148, cut_leading_echo); it is always on too.
+
 Two kinds of checks, used by app/agent/loop_finish.py:
 
 - Whether the model answered at all; always on, whatever the provider: an empty reply, an empty
@@ -101,17 +104,55 @@ def answer_envelope(text: str) -> tuple[str, str | None]:
     return ('other', None)
 
 
-def context_echo(text: str, context: StepExecutionContext) -> bool:
-    """True when the reply is the host's task context sent back (D-119): a JSON object (possibly
-    in one code block) whose task_id is this task's, or whose active_goal is this goal next to
-    another context field."""
-    parsed = _json_object(text)
-    if parsed is None:
-        return False
+def _is_context(parsed: dict, context: StepExecutionContext) -> bool:
+    """Whether a JSON object is this task's context: its task_id is this task's, or its active_goal
+    is this goal next to another context field (D-119)."""
     if context.task_id and parsed.get('task_id') == context.task_id:
         return True
     return (bool(context.active_goal) and parsed.get('active_goal') == context.active_goal
             and any(key in parsed for key in CONTEXT_FIELDS if key != 'active_goal'))
+
+
+_FENCE_OPEN_RE = re.compile(r'```(?:json)?[ \t]*\r?\n\s*', re.IGNORECASE)
+_FENCE_CLOSE_RE = re.compile(r'\s*\n```[ \t]*(?:\r?\n|$)')
+
+
+def _leading_object(text: str):
+    """The JSON object text starts with (possibly in its own code block) and where it ends, else None."""
+    fence = _FENCE_OPEN_RE.match(text)
+    try:
+        parsed, end = json.JSONDecoder().raw_decode(text, fence.end() if fence else 0)
+    except (ValueError, RecursionError):
+        return None
+    if fence is not None:
+        close = _FENCE_CLOSE_RE.match(text, end)
+        if close is None:
+            return None
+        end = close.end()
+    return (parsed, end) if isinstance(parsed, dict) else None
+
+
+def _behind_echoes(text: str, context: StepExecutionContext) -> str | None:
+    """What follows the copies of this task's context the text starts with ('' when nothing does);
+    None when it does not start with one."""
+    rest, found = text.strip(), False
+    while (leading := _leading_object(rest)) is not None and _is_context(leading[0], context):
+        rest, found = rest[leading[1]:].strip(), True
+    return rest if found else None
+
+
+def context_echo(text: str, context: StepExecutionContext) -> bool:
+    """True when the whole reply is the host's task context sent back (D-119), once or several times
+    (D-148); each copy is a JSON object, possibly in its own code block."""
+    return _behind_echoes(text, context) == ''
+
+
+def cut_leading_echo(text: str, context: StepExecutionContext) -> str | None:
+    """The answer behind a copy of the host's task context at its start, or several copies (D-148).
+
+    None when nothing is cut: the reply does not start with this task's context, or nothing follows
+    it (context_echo handles that reply). An echo anywhere else in the reply is not looked for."""
+    return _behind_echoes(text, context) or None
 
 
 def expects_json(context: StepExecutionContext) -> bool:
