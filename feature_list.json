@@ -2251,6 +2251,17 @@
         "limit-followups-001"
       ],
       "evidence": "Plan and acceptance by the main session, code and tests by a child session, 2026-12-23 to 2026-12-24 (plan section 6 approved as recommended). main 2d0ac93, pushed. 3370 passed 32 skipped; 33 deliberate mutations by the child session and 5 by the main session all caught; GitHub run 51563594902 green. init.ps1 returned 1 once during acceptance, cause unknown because the log was deleted; two later runs passed. Live (direct qwen3.8-flash, three runs, 26,765 tokens): the model never searched, so D-147 is verified offline only; the same runs verified D-145 live (six requests, ratios 0.83 to 0.91, no false warning)."
+    },
+    {
+      "id": "bench-findings-001",
+      "name": "Cut the task context copied in front of an answer, and stop grading by spelling",
+      "description": "D-148 and D-149, docs/bench_findings_plan.md: a final answer that starts with one or more copies of the host's task context loses them before it is checked and delivered (answer_repairs.cut_leading_echo, counted as echo_cut); a reply with nothing else is an echo and gets the D-119 reminder. The benchmark accepts __future__ imports, a form with a submit handler and trimming by regular expression; reports carry a grading version (now 2) and bench.compare warns when versions differ.",
+      "status": "done",
+      "dependencies": [
+        "context-echo-001",
+        "bench-compare-001"
+      ],
+      "evidence": "Plan and acceptance by the main session, code and tests by a child session, 2026-12-24 (plan section 6 approved as recommended). main 927c5e3, pushed. 3470 passed 32 skipped; 37 deliberate mutations by the child session and 6 by the main session all caught; GitHub run 51726809483 green. Found by a live tuning run on main 2d0ac93 (direct qwen3.8-flash, 11 tasks once, 201,493 tokens): 3 of 11 strict, 7 of 11 when the saved answers are graded again. No live run after the change, so D-148 is verified offline only."
     }
   ],
   "cleanup_2026_11_04": {
